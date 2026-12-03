@@ -18,7 +18,7 @@ The workflow agents run in their own threads. You start no child for these steps
 
 The run's last step sends a message to this thread, `omt-<name> workflow run <id> ...`. A run that stops or is cancelled sends one too. Then run `t3 workflow show <id> --json` and read `run.result`.
 
-On T3 `v0.1.13-nightly.20261125.5258` or later, use the skill tag or subject to find the run. On `v0.1.12`, use the run id.
+To find the run, use the skill tag, the subject, or the run id.
 
 Done when: the run started and your turn ended, or the in-thread steps run.
 

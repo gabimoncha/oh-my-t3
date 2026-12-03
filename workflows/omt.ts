@@ -13,10 +13,7 @@ import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
 import { finished } from "node:stream/promises";
 
-const { workflow, step, agent, ask, stop, title } = T3;
-const { subject, tags, within } = T3;
-// subject arrived after tags and described choices. Keep the old labels and questions on T3 without it.
-const hasSubject = typeof subject === "function";
+const { workflow, step, agent, ask, stop, title, subject, tags, within } = T3;
 
 // ---------- shared ----------
 
@@ -105,10 +102,10 @@ const threadOf = (thread: string, cwd: string) =>
 
 const NO_THREAD: Thread = { link: "", pr: null };
 
-// Reads the starting thread in a step, because the body replays. Only a T3 with subject needs it.
+// Reads the starting thread in a step, because the body replays.
 const readThread = (thread: string, cwd: string) =>
   Effect.gen(function* () {
-    if (!hasSubject || thread.trim() === "") return NO_THREAD;
+    if (thread.trim() === "") return NO_THREAD;
     const read = yield* step.try("Read the thread and its PR", { returns: Thread }, threadOf(thread, cwd));
     return read.outcome === "done" ? read.value : NO_THREAD;
   });
@@ -117,8 +114,7 @@ const readThread = (thread: string, cwd: string) =>
 // A PR without its project or host is a web address, because T3 refuses such a PR as a subject.
 const label = (skill: string, thread: string, pr: Thread["pr"] = null) =>
   Effect.gen(function* () {
-    if (!hasSubject) return;
-    if (typeof tags === "function") yield* tags([skill]);
+    yield* tags([skill]);
     if (pr !== null) {
       yield* subject(pr.projectId !== "" && pr.host !== "" ? pr : pr.url);
     } else if (thread.trim() !== "") {
@@ -131,9 +127,8 @@ interface Choice {
   description: string;
 }
 
-// The options of an ask with described choices and links, or plain choices on a T3 without them.
+// The options of an ask: described choices, and links to the thread and the PR.
 const askWith = (choices: readonly Choice[], thread: Thread) => {
-  if (!hasSubject) return { choices: choices.map((choice) => choice.value) };
   const links = [
     ...(thread.link === "" ? [] : [{ label: "The thread that started the run", url: thread.link }]),
     ...(thread.pr === null ? [] : [{ label: `PR #${thread.pr.number}`, url: thread.pr.url }]),
@@ -424,7 +419,7 @@ const worktree = (baseRef: string) => ({ type: "worktree", baseRef, startFromOri
 
 // QA agents run whole test suites and device flows on this machine, so the server runs one at a time,
 // across all runs.
-const qaPool = <A, E, R>(body: Effect.Effect<A, E, R>) => (typeof within === "function" ? within("omt-qa", { limit: 1 }, body) : body);
+const qaPool = <A, E, R>(body: Effect.Effect<A, E, R>) => within("omt-qa", { limit: 1 }, body);
 
 const reviewTask = (input: typeof UlwInput.Type) =>
   [
@@ -471,7 +466,7 @@ const ulwOnEnd = (input: typeof UlwInput.Type, end: { id: string; outcome: strin
 
 workflow(
   "omt-ulw",
-  { version: 3, payload: UlwInput, returns: UlwResult, onEnd: ulwOnEnd },
+  { version: 4, payload: UlwInput, returns: UlwResult, onEnd: ulwOnEnd },
   Effect.fn(function* (input, run) {
     yield* title(`Review and QA of ${input.plan}, round ${input.round}`);
     yield* label("ulw", input.thread);
@@ -659,7 +654,7 @@ const reviewOnEnd = (input: typeof ReviewInput.Type, end: { id: string; outcome:
 
 workflow(
   "omt-code-review",
-  { version: 3, payload: ReviewInput, returns: ReviewResult, onEnd: reviewOnEnd },
+  { version: 4, payload: ReviewInput, returns: ReviewResult, onEnd: reviewOnEnd },
   Effect.fn(function* (input, run) {
     yield* title(`Code review of ${input.slug}, round ${input.round}`);
     const thread = yield* readThread(input.thread, input.project);
@@ -1230,7 +1225,7 @@ const finish = (
 
 workflow(
   "omt-climb",
-  { version: 2, payload: ClimbInput, returns: ClimbResult, onEnd: climbOnEnd },
+  { version: 3, payload: ClimbInput, returns: ClimbResult, onEnd: climbOnEnd },
   Effect.fn(function* (input, run) {
     yield* title(`Climb ${input.slug}`);
     const thread = yield* readThread(input.thread, input.project);
