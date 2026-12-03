@@ -48,7 +48,7 @@ In T3 plan mode, the main thread writes nothing: it leaves out `--save`.
 
 You can run the fixed steps of a build or a review as [T3 workflows](https://github.com/pingdotgg/t3code/blob/main/docs/user/workflows.md) instead of child tasks. Both paths stay: without the switch, omt runs every step in the thread as above.
 
-1. Turn on **Settings → Labs → Workflows** in T3.
+1. Use T3 `v0.1.13` or later, and turn on **Settings → Labs → Workflows**.
 2. Run `omt install` or `omt update`. A user install copies `omt.ts` into the T3 workflows folder (`T3CODE_WORKFLOWS`, or `~/.t3/workflows`). `omt doctor` shows the file and whether Workflows is on.
 3. Turn on the profile switch in `.omt3/config.jsonc` (or the user config):
 
@@ -63,14 +63,14 @@ With the switch on:
 - `omt-ulw` commits the build, then starts the workflow `omt-ulw` for steps 8 to 11. The reviewer from the other family works in its own worktree from the build commit and commits its fixes there. QA runs every check on that commit. When a check fails, the reviewer fixes it, and QA runs the failed checks again, at most 2 times.
 - `omt-code-review` starts the workflow `omt-code-review` for its 1 to 4 reviewers, in parallel, and the oracle. The reviewers report only, and the workflow asks you nothing. It ends with a short report: each problem in one sentence, where it is, and its fix. The thread that started the run gets the report and offers you the fix loop in the chat, as without workflows.
 - The models come from omt's roles, with the same fallbacks and the same cross-family rule.
-- On T3 `v0.1.13-nightly.20261125.5258` or later, the QA agents of all `omt-ulw` runs share one place in the pool `omt-qa` on the server. Runs that wait for the place show as **Queued**. A paused or cancelled run gives up its place while its agent finishes stopping.
+- The QA agents of all `omt-ulw` runs share one place in the pool `omt-qa` on the server. Runs that wait for the place show as **Queued**. A paused or cancelled run gives up its place while its agent finishes stopping.
 - Each run ends by sending a message to the thread that started it. The thread then merges the fixes with a fast-forward, applies its own judgment to the findings, and opens the draft PR, because a workflow cannot open one.
 
 When Workflows is off, or `t3 workflow start` fails, the skill prints one line and runs the steps in the thread. Follow each run on the T3 Workflows page, or with `t3 workflow show <run>`.
 
 ### Find a run by its skill, thread, or PR
 
-On T3 `v0.1.13-nightly.20261125.5258` or later, each run has a tag with its skill (`ulw`, `code-review`, or `climb`) and a subject. The subject is the thread that started the run. An `omt-code-review` run uses the thread's PR when the thread has exactly one PR link and T3 reports which PR it is. T3 reports an open PR, and a PR that the thread linked the older way. For a closed or merged PR that T3 does not report, the subject stays the thread. The Workflows page shows the subject under the run and opens it beside the run. Use these commands to find runs by tag or subject.
+Each run has a tag with its skill (`ulw`, `code-review`, or `climb`) and a subject. The subject is the thread that started the run. An `omt-code-review` run uses the thread's PR when the thread has exactly one PR link and T3 reports which PR it is. T3 reports an open PR, and a PR that the thread linked the older way. For a closed or merged PR that T3 does not report, the subject stays the thread. The Workflows page shows the subject under the run and opens it beside the run. Use these commands to find runs by tag or subject.
 
 ```sh
 t3 workflow list --tag code-review
@@ -98,8 +98,6 @@ Only a climb asks you a question, when the score stops rising or the climb reach
 4. Click an answer. The run goes on.
 
 A climb question that gets no answer in 2 days counts as `stop`.
-
-On T3 `v0.1.12`, a run has no tag and no subject, a question shows only plain answers, and QA starts with no pool.
 
 ## Climb to a target score
 
