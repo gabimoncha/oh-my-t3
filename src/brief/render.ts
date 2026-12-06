@@ -81,6 +81,9 @@ function testsLine(role: string): string {
   if (["execute", "ui", "writing"].includes(role)) {
     return "Tests: write no new test file and no new test case, and do not prove that tests can fail. Update an existing test only when your change breaks it, and say so under NOTES.";
   }
+  if (role === "reproduce") {
+    return "Tests: write the one failing test or script that the task names, run it to show that it fails, and commit it. Change no product code.";
+  }
   if (role === "qa") {
     return "Tests: write no tests and no failure proofs. Run the commands in Verify and the task's device flows, and report each command with its exit code and log path.";
   }

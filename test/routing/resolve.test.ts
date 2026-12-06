@@ -362,6 +362,7 @@ test("every default role resolves when its models are advertised", () => {
     "research": ["codex", "gpt-6.2-sol", {"reasoningEffort": "medium", "serviceTier": "priority"}],
     "plan-review": ["codex", "gpt-6.2-astra", {"reasoningEffort": "high", "serviceTier": "priority"}],
     "execute": ["claudeAgent", "claude-opus-5-5", {"effort": "medium", "fastMode": false}],
+    "reproduce": ["claudeAgent", "claude-opus-5-5", {"effort": "medium", "fastMode": false}],
     "review": ["codex", "gpt-6.2-sol", {"reasoningEffort": "xhigh", "serviceTier": "priority"}],
     "oracle": ["codex", "gpt-6.2-sol", {"reasoningEffort": "xhigh", "serviceTier": "priority"}],
     "qa": ["codex", "gpt-6.2-sol", {"reasoningEffort": "medium", "serviceTier": "priority"}],

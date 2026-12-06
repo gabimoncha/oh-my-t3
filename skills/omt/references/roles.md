@@ -8,6 +8,7 @@ A role names a kind of work. The config maps each role to a chain of targets (pr
 | `research` | read-only | research | A question that needs docs, the web, or other repositories. |
 | `plan-review` | read-only | review | Checking a plan for gaps before any unit runs. Cross-family. |
 | `execute` | edit | work | One large planned unit with a disjoint scope, built as an independent track. |
+| `reproduce` | edit | work | A failing test that proves a reported bug. |
 | `review` | edit | review | One review round of a diff. Fixes local findings when it may edit, and reports the rest. Cross-family. |
 | `oracle` | edit | review | The final gate over the whole change, from the other family. Cross-family. |
 | `qa` | edit | test | Running the given checks and device flows. Edits nothing and writes no tests. |
@@ -21,7 +22,7 @@ Read-only roles run in `plan` interaction mode, and edit roles in `default`. Eve
 ## Commands
 
 - `omt roles` prints every role with its target, access, and mode. To show it to the user in T3, run `omt roles --html <temp>/roles.html`, then pass the printed path to `html_preview` and `html_render`. Do not restate the card.
-- `omt route <role> --json` prints the payload fields and the fallbacks of one role.
+- `omt route <role> --json` prints one role's payload and fallbacks.
 - `omt brief <role> ... --json` resolves the role and renders the brief in one step ([delegation.md](delegation.md#dispatching-a-child)).
 - `--capabilities <file>` checks the targets against a saved `orchestrator_capabilities` result.
 

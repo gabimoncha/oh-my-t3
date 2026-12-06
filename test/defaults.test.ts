@@ -24,6 +24,7 @@ const EXPECTED: Record<string, [access: string, result: string, t3Role: string, 
   research: ["read-only", "research", "research", "plan", false, ["codex/gpt-6.2-sol/medium", "claudeAgent/claude-sonnet-5-5/medium"]],
   "plan-review": ["read-only", "review", "review", "plan", true, ["codex/gpt-6.2-astra/high", "claudeAgent/claude-fable-5-2/high"]],
   execute: ["edit", "work", "implementation", "default", false, ["claudeAgent/claude-opus-5-5/medium", "codex/gpt-6.2-sol/high"]],
+  reproduce: ["edit", "work", "test", "default", false, ["claudeAgent/claude-opus-5-5/medium", "codex/gpt-6.2-sol/high"]],
   review: ["edit", "review", "review", "default", true, ["codex/gpt-6.2-sol/xhigh/ultrafast", "codex/gpt-6.2-sol/xhigh", "claudeAgent/claude-opus-5-5/high"]],
   oracle: ["edit", "review", "review", "default", true, ["codex/gpt-6.2-sol/xhigh/ultrafast", "codex/gpt-6.2-sol/xhigh", "claudeAgent/claude-fable-5-2/medium"]],
   qa: ["edit", "test", "test", "default", false, ["codex/gpt-6.2-sol/medium", "claudeAgent/claude-sonnet-5-5/medium"]],
@@ -33,7 +34,7 @@ const EXPECTED: Record<string, [access: string, result: string, t3Role: string, 
   ui: ["edit", "work", "implementation", "default", false, ["claudeAgent/claude-fable-5-2/medium", "codex/gpt-6.2-sol/high"]],
 };
 
-test("the defaults hold the 11 roles with the planned values", () => {
+test("the defaults hold the 12 roles with the planned values", () => {
   assert.deepEqual(Object.keys(DEFAULT_CONFIG.roles).sort(), Object.keys(EXPECTED).sort());
   for (const [name, [access, result, t3Role, mode]] of Object.entries(EXPECTED)) {
     const role = DEFAULT_CONFIG.roles[name];

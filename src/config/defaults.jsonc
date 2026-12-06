@@ -163,6 +163,29 @@
         }
       ]
     },
+    "reproduce": {
+      "description": "Reproduce one reported bug with a failing test or script, commit it, and name the likely cause.",
+      "access": "edit",
+      "result": "work",
+      "t3Role": "test",
+      "interactionMode": "default",
+      "runtimeMode": "inherit",
+      "crossFamily": false,
+      "chain": [
+        {
+          "provider": "claudeAgent",
+          "driver": "claudeAgent",
+          "model": "claude-opus-5-5",
+          "effort": "medium"
+        },
+        {
+          "provider": "codex",
+          "driver": "codex",
+          "model": "gpt-6.2-sol",
+          "effort": "high"
+        }
+      ]
+    },
     "review": {
       "description": "Review a diff against its brief, fix local findings in the changed files, and report the rest by severity. Runs on the family that did not make the change.",
       "access": "edit",
