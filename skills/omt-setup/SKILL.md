@@ -17,6 +17,7 @@ You answer questions about omt and configure it through its CLI. Show each comma
 - `omt-code-review`: review changes, a branch, a commit, or a PR.
 - `omt-setup`: help, setup, config, or update.
 - `omt-climb`: raise a score to a target. Only the user starts it.
+- Issue pipeline: new issues and PRs start triage, reproduce, fix, and review runs ([issue-pipeline.md](../omt/references/issue-pipeline.md)).
 
 A question with no change needs no workflow.
 
@@ -29,7 +30,7 @@ A question with no change needs no workflow.
 
 ## Steps
 
-Run step 1 first. For a question, run step 4. For a change, run step 2, then the steps that it names. For a plain "set up omt", run steps 2, 3, 5, 6, and 7, then recommend Anthropic's optional `frontend-design` skill for UI work when it is missing. Setup is not complete until step 3 is done. End with step 10 when you proposed a write.
+Run step 1 first. For a question, run step 4. For a change, run step 2, then the steps that it names. For a plain "set up omt", run steps 2, 3, 5, 6, and 7, then recommend Anthropic's optional `frontend-design` skill for UI work when it is missing. Setup is not complete until step 3 is done. End with step 11 when you proposed a write.
 
 ### 1. Find the CLI and your mode
 
@@ -111,7 +112,13 @@ Done when: `omt config validate` exits 0, and `omt profile show <name>` shows th
 
 Done when: the doctor prints `PASS` for `skills`, and the user knows to start new threads.
 
-### 10. Report
+### 10. Connect issues and PRs
+
+When the user asks to connect a GitHub repo or a Linear team, follow [Connect a repo or a Linear team](../omt/references/issue-pipeline.md#connect-a-repo-or-a-linear-team).
+
+Done when: that section's done condition holds.
+
+### 11. Report
 
 The report contains each changed file and key, each write command with its check result, each declined step, and each open `WARN` or `FAIL` line.
 

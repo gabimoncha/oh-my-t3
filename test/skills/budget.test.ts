@@ -13,8 +13,9 @@ const TARGETS: Record<string, number> = {
   "omt-code-review/SKILL.md": 1_100,
   "omt-code-review/pr-extras.md": 350,
   "omt-design/SKILL.md": 700,
-  // Raised from 1,050 for the required step that turns on T3 Workflows.
-  "omt-setup/SKILL.md": 1_120,
+  // Raised from 1,050 for the required step that turns on T3 Workflows, and from 1,120 for the step that
+  // connects issues and PRs.
+  "omt-setup/SKILL.md": 1_170,
   "omt-climb/SKILL.md": 850,
   "omt/references/delegation.md": 1_600,
   "omt/references/roles.md": 500,
@@ -23,6 +24,7 @@ const TARGETS: Record<string, number> = {
   "omt/references/worktrees.md": 500,
   "omt/references/planning.md": 350,
   "omt/references/t3-workflows.md": 1_000,
+  "omt/references/issue-pipeline.md": 650,
   "omt/references/roles/*.md": 2_600,
   "omt/references/results/*.md": 240,
 };

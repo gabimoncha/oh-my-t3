@@ -37,7 +37,7 @@ Done when: the message is a goal, or the question is answered.
 
 Pick the plan slug (`^[a-z0-9][a-z0-9-]{0,63}$`, such as `http-retry`) for the whole run. Read the profile with `omt profile show [<name>] --json`, or `omt profile show --plan <slug> --json` once the plan exists.
 
-Read the code the goal touches yourself. Send only broad reads to parallel `explore` children, one narrow question each, with `--unit E<k>`.
+Read the code the goal touches yourself. Send only broad reads to parallel `explore` children, one narrow question each, with `--unit E<k>`. For a bug, start `omt-reproduce` with `goal` and `thread` ([issue-pipeline.md](../omt/references/issue-pipeline.md#inputs)).
 
 Done when: you can name the files and functions that the change touches, each with a `path:line` citation.
 
