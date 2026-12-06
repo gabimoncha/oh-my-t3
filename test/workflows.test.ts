@@ -14,7 +14,7 @@ const SHIPPED: Record<string, string> = {
   "omt-ulw@3 omt-code-review@3 omt-climb@2": "5e0a57fd8b79944193112c9ea1aad0b0413dfa1e6a4f9453876d4b87190be7d9",
   "omt-ulw@4 omt-code-review@4 omt-climb@3": "d3f676faf54f325fc18645a4d0d826114531cdb707505915bbb0b9860fd2f9bd",
   "omt-ulw@5 omt-code-review@5 omt-climb@4": "f387f2e2575cea8b4d0ab6180f5f5999418396b08416b021005aa295938cc5b5",
-  "omt-ulw@6 omt-code-review@6 omt-reproduce@1 omt-fix@1 omt-triage@1 omt-climb@4": "66fb4eaf6f84baf863ed17d67c196d9fd626672af8925b7558d0e8fb83f1ded2",
+  "omt-ulw@6 omt-code-review@6 omt-reproduce@1 omt-fix@1 omt-triage@1 omt-pr-review@1 omt-climb@4": "27bccee71146f5027a4f8610f2fbf45b54b020ffde76b3aa0966b76f383ed39a",
 };
 
 test("workflows/omt.ts raises a workflow version whenever its text changes", () => {
@@ -264,4 +264,30 @@ test("issueAllowed needs an open writable issue, and the auto label on a public 
   assert.deepEqual(rules.issueAllowed({ ...state, isPublic: true, labels: ["auto"] }), { allowed: true });
   assert.deepEqual(rules.issueAllowed({ ...state, open: false }), { allowed: false, reason: "the issue is not open" });
   assert.deepEqual(rules.issueAllowed({ ...state, writable: false }), { allowed: false, reason: "the connected project cannot write to this issue" });
+});
+
+const githubPr = (action: string, extra: Record<string, unknown> = {}) => ({
+  headers: { "x-github-event": "pull_request" },
+  body: JSON.stringify({ action, pull_request: { number: 9, html_url: "https://github.com/acme/app/pull/9" }, repository: { full_name: "acme/app" }, ...extra }),
+});
+
+test("readPrEvent and prAllowed review an opened PR by a person once, and a public PR only with the auto label", () => {
+  assert.deepEqual(rules.readPrEvent(githubPr("opened"), connected), {
+    start: { key: "acme/app/9", url: "https://github.com/acme/app/pull/9", repo: "acme/app", number: 9, project: "/work/app", omt: ["omt"] },
+  });
+  for (const action of ["reopened", "ready_for_review"]) assert.equal(rules.readPrEvent(githubPr(action), connected).start.key, "acme/app/9", action);
+  assert.equal(rules.readPrEvent(githubPr("labeled", { label: { name: "auto" } }), connected).start.key, "acme/app/9");
+  assert.equal(skipped(rules.readPrEvent(githubPr("synchronize"), connected)), "the PR was synchronize, not opened, reopened, ready_for_review, or labeled auto");
+  assert.equal(skipped(rules.readPrEvent(githubPr("labeled", { label: { name: "wip" } }), connected)), "the label wip is not auto");
+  assert.equal(skipped(rules.readPrEvent(githubPr("opened", { repository: { full_name: "acme/other" } }), connected)), "the repo acme/other is not connected");
+  assert.equal(skipped(rules.readPrEvent({ ...githubPr("opened"), headers: { "x-github-event": "issues" } }, connected)), "a issues event, not a pull_request event");
+
+  const state = { open: true, draft: false, isPublic: false, labels: [], headRef: "feature/x", authorIsBot: false };
+  assert.deepEqual(rules.prAllowed(state), { allowed: true });
+  assert.deepEqual(rules.prAllowed({ ...state, draft: true }), { allowed: false, reason: "the PR is a draft" });
+  assert.deepEqual(rules.prAllowed({ ...state, headRef: "omt/fix-7-abcd1234" }), { allowed: false, reason: "omt-fix made this PR, and it was reviewed then" });
+  assert.deepEqual(rules.prAllowed({ ...state, authorIsBot: true }), { allowed: false, reason: "a bot opened the PR" });
+  assert.deepEqual(rules.prAllowed({ ...state, open: false }), { allowed: false, reason: "the PR is not open" });
+  assert.deepEqual(rules.prAllowed({ ...state, isPublic: true }), { allowed: false, reason: "the repo is public and the PR has no auto label" });
+  assert.deepEqual(rules.prAllowed({ ...state, isPublic: true, labels: ["auto"] }), { allowed: true });
 });

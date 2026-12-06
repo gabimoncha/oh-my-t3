@@ -1326,6 +1326,212 @@ const triage = workflow(
   }),
 );
 
+// ---------- omt-pr-review ----------
+
+export type PrEvent =
+  | { start: { key: string; url: string; repo: string; number: number; project: string; omt: readonly string[] } }
+  | { skip: string };
+
+const PR_ACTIONS = ["opened", "reopened", "ready_for_review"];
+
+// The first gate for a pull_request delivery. A push to an open PR (synchronize) starts no review.
+export function readPrEvent(request: HookRequest, projects: ProjectMap): PrEvent {
+  const body = parseBody(request.body);
+  if (body === undefined) return { skip: "the body is not JSON" };
+  const event = request.headers["x-github-event"];
+  if (event !== "pull_request") return { skip: `a ${String(event)} event, not a pull_request event` };
+  const action = String(body.action);
+  if (action === "labeled") {
+    if (body.label?.name !== APPROVAL_LABEL) return { skip: `the label ${String(body.label?.name)} is not ${APPROVAL_LABEL}` };
+  } else if (!PR_ACTIONS.includes(action)) {
+    return { skip: `the PR was ${action}, not ${PR_ACTIONS.join(", ")}, or labeled ${APPROVAL_LABEL}` };
+  }
+  const pr = body.pull_request;
+  if (typeof pr?.html_url !== "string" || typeof pr.number !== "number") return { skip: "no pull request in the event" };
+  const repo = String(body.repository?.full_name ?? "").toLowerCase();
+  const connected = projects[`github:${repo}`];
+  if (connected === undefined) return { skip: `the repo ${repo} is not connected` };
+  return { start: { key: `${repo}/${pr.number}`, url: pr.html_url, repo, number: pr.number, ...connected } };
+}
+
+export interface PrState {
+  open: boolean;
+  draft: boolean;
+  isPublic: boolean;
+  labels: readonly string[];
+  headRef: string;
+  authorIsBot: boolean;
+}
+
+// The second gate, on the PR as gh reads it. omt-fix branches already had a cross-family review.
+export function prAllowed(state: PrState): { allowed: true } | { allowed: false; reason: string } {
+  if (!state.open) return { allowed: false, reason: "the PR is not open" };
+  if (state.draft) return { allowed: false, reason: "the PR is a draft" };
+  if (state.headRef.startsWith("omt/fix-")) return { allowed: false, reason: "omt-fix made this PR, and it was reviewed then" };
+  if (state.authorIsBot) return { allowed: false, reason: "a bot opened the PR" };
+  if (state.isPublic && !state.labels.includes(APPROVAL_LABEL)) {
+    return { allowed: false, reason: `the repo is public and the PR has no ${APPROVAL_LABEL} label` };
+  }
+  return { allowed: true };
+}
+
+const PrReviewInput = Schema.Struct({
+  project: Schema.String,
+  pr: Schema.String, // the PR's web address
+  thread: Schema.optional(Schema.String),
+  omt: Omt,
+});
+
+const LivePr = Schema.Struct({
+  number: Schema.Number,
+  url: Schema.String,
+  title: Schema.String,
+  body: Schema.String,
+  open: Schema.Boolean,
+  draft: Schema.Boolean,
+  labels: Schema.Array(Schema.String),
+  headRef: Schema.String,
+  head: Schema.String,
+  baseRef: Schema.String,
+  base: Schema.String,
+  authorIsBot: Schema.Boolean,
+});
+
+const readLivePr = (project: string, url: string) =>
+  step.try(
+    "Read the PR back",
+    { returns: LivePr },
+    exec("gh", ["pr", "view", url, "--json", "number,url,title,body,state,isDraft,labels,author,headRefName,headRefOid,baseRefName,baseRefOid"], project).pipe(
+      Effect.map((out) => {
+        const pr = JSON.parse(out) as Record<string, any>;
+        return {
+          number: Number(pr.number),
+          url: String(pr.url),
+          title: String(pr.title ?? ""),
+          body: String(pr.body ?? ""),
+          open: pr.state === "OPEN",
+          draft: pr.isDraft === true,
+          labels: (pr.labels ?? []).map((label: { name: string }) => label.name),
+          headRef: String(pr.headRefName ?? ""),
+          head: String(pr.headRefOid ?? ""),
+          baseRef: String(pr.baseRefName ?? ""),
+          base: String(pr.baseRefOid ?? ""),
+          authorIsBot: pr.author?.is_bot === true,
+        };
+      }),
+    ),
+  );
+
+// The checkout of the PR head lives in a folder named after the run, so that onEnd can remove it.
+const prCheckout = (run: string) => join(tmpdir(), `omt-pr-review-${run}`);
+
+const prReviewKey = (payload: typeof PrReviewInput.Type | HookRequest, head: string) => {
+  if (!("headers" in payload)) return undefined;
+  const event = readPrEvent(payload, anyProject);
+  return "start" in event ? `pr-review/${event.start.key}/${head}` : undefined;
+};
+
+const removeCheckout = (dir: string) =>
+  Effect.gen(function* () {
+    if (!existsSync(dir)) return;
+    const common = (yield* probe("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], dir)).trim();
+    if (common !== "") yield* probe("git", ["worktree", "remove", "--force", dir], join(common, ".."));
+    yield* attempt(() => rmSync(dir, { recursive: true, force: true }));
+  });
+
+const prReview = workflow(
+  "omt-pr-review",
+  {
+    version: 1,
+    payload: Schema.Union([WebhookRequest, PrReviewInput]),
+    returns: Schema.Struct({ pr: Schema.String, head: Schema.String, report: Schema.String }),
+    triggers: [webhook("github-prs")],
+    onEnd: (payload: typeof PrReviewInput.Type | HookRequest, end: { id: string; outcome: string }) =>
+      Effect.gen(function* () {
+        yield* removeCheckout(prCheckout(end.id));
+        // The claim key holds the head commit, which the run read; release every claim that this run holds.
+        if (end.outcome === "completed" || prReviewKey(payload, "") === undefined) return;
+        const held = yield* store.entries(`omt/claimed/${prReviewKey(payload, "")}`, Schema.String);
+        for (const entry of held) if (entry.value === end.id) yield* store.entry(entry.key, Schema.String).delete;
+      }),
+  },
+  Effect.fn(function* (payload: typeof PrReviewInput.Type | HookRequest, run: { id: string }) {
+    let target: { project: string; url: string; repo: string; omt: readonly string[]; thread: string };
+    if ("headers" in payload) {
+      const event = readPrEvent(payload, yield* readProjects());
+      if ("skip" in event) return yield* skip(event.skip);
+      target = { project: event.start.project, url: event.start.url, repo: event.start.repo, omt: event.start.omt, thread: "" };
+    } else {
+      const repo = /github\.com\/([^/]+\/[^/]+)\/pull\//.exec(payload.pr)?.[1]?.toLowerCase() ?? "";
+      target = { project: payload.project, url: payload.pr, repo, omt: payload.omt, thread: payload.thread ?? "" };
+    }
+    const live = yield* readLivePr(target.project, target.url);
+    if (live.outcome === "failed") return yield* stop(`gh could not read the PR: ${live.reason}`);
+    const pr = live.value;
+    if ("headers" in payload) {
+      const visibility = yield* isPublicRepo(target.repo, target.project);
+      if (visibility.outcome === "failed") return yield* stop(`gh could not read the repo: ${visibility.reason}`);
+      const gate = prAllowed({ open: pr.open, draft: pr.draft, isPublic: visibility.value, labels: pr.labels, headRef: pr.headRef, authorIsBot: pr.authorIsBot });
+      if (!gate.allowed) return yield* skip(gate.reason);
+      if (!(yield* claim(`pr-review/${target.repo}/${pr.number}/${pr.head}`, run.id))) return yield* skip("this PR head already has a review");
+    }
+    yield* title(`Review of PR #${pr.number}: ${pr.title}`);
+    yield* tags(["pr-review"]);
+    yield* subject(pr.url);
+
+    const dir = prCheckout(run.id);
+    const ready = yield* step.try(
+      "Check out the PR head",
+      { returns: Schema.String },
+      Effect.gen(function* () {
+        yield* exec("git", ["fetch", "origin", pr.baseRef, `pull/${pr.number}/head`], target.project);
+        yield* exec("git", ["cat-file", "-e", `${pr.base}^{commit}`], target.project);
+        yield* exec("git", ["cat-file", "-e", `${pr.head}^{commit}`], target.project);
+        if (!existsSync(dir)) yield* exec("git", ["worktree", "add", "--detach", dir, pr.head], target.project);
+        return dir;
+      }),
+    );
+    if (ready.outcome === "failed") return yield* stop(`the PR head could not be checked out: ${ready.reason}`);
+
+    const profile = yield* step.try(
+      "Read the review profile",
+      { returns: Schema.Boolean },
+      Effect.gen(function* () {
+        const [command, ...prefix] = target.omt;
+        const shown = JSON.parse(yield* exec(command ?? "omt", [...prefix, "profile", "show", "--json"], target.project)) as { workflow?: { review?: { oracle?: string } } };
+        return shown.workflow?.review?.oracle !== "off";
+      }),
+    );
+    const told = { key: `#${pr.number}`, title: pr.title, text: `${pr.title}\n\n${pr.body}`, url: pr.url };
+    const reviewed = yield* invoke("Review the PR", codeReview, {
+      project: target.project,
+      checkout: dir,
+      slug: `pr-${pr.number}`,
+      round: 1,
+      intent: [`Pull request ${pr.url}. Read the repository's AGENTS.md or CLAUDE.md for its rules.`, quoted(told)].join("\n\n"),
+      groups: [
+        {
+          unit: "G1",
+          role: "review",
+          task: `Review the whole change: \`git diff ${pr.base}...${pr.head}\`. Read each changed file in full.`,
+          against: "",
+          strict: false,
+        },
+      ],
+      oracle: profile.outcome === "done" && profile.value ? "" : null,
+      pr: pr.url,
+      thread: "",
+      omt: target.omt,
+    });
+    // A review that did not finish posts nothing on the PR.
+    if (reviewed.outcome !== "completed") return yield* stop(`the review ${reviewed.outcome}: ${reviewed.reason}`);
+    const report = reviewed.value.report;
+    yield* step.try("Comment the review", { returns: Schema.Void }, pullRequests.comment({ project: target.project, url: pr.url }, `${report}\n\nReviewed commit ${pr.head} (run ${run.id}).`));
+    yield* step.try(WAKE, { returns: Schema.String }, wake(target.thread, `omt-pr-review run ${run.id} for PR #${pr.number}:\n\n${report}`, target.project, run.id));
+    return { pr: pr.url, head: pr.head, report };
+  }),
+);
+
 // ---------- omt-climb ----------
 
 // The climb rules: pure functions of the scores, exported for test/workflows.test.ts.
