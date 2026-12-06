@@ -6,7 +6,7 @@
 // omt-ulw: the review, fix, and QA steps of omt-ulw on a committed build.
 // omt-code-review: the report-only reviewers and the oracle of omt-code-review.
 // omt-climb: the rounds of gates, blind judges, and changes of omt-climb.
-// Each run ends by sending a short message to the thread that started it, because T3 does not wake that thread.
+// A run that a thread started ends by sending it a short message, because T3 does not wake that thread.
 // Each run tags itself with its skill and names the thread or the PR that it is about.
 import { execFile } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
@@ -202,7 +202,7 @@ const runRouted = <A, I>(
         ...(options.workspace === undefined ? {} : { workspace: options.workspace }),
         ...(mode === undefined ? {} : { interactionMode: mode }),
       });
-      if (attempt.outcome === "done") return attempt;
+      if (attempt.outcome === "done") return { ...attempt, model };
       reason = attempt.reason;
       if (attempt.thread !== undefined && !canRetryAtAnotherSpeed(reason, model, routed.targets[index + 1])) break;
     }
@@ -212,7 +212,7 @@ const runRouted = <A, I>(
 // Sends the message through stdin, because one long argument can pass the system's argument limit. The
 // step's value is only the message's first line: the Workflows page shows it next to the report step, so the
 // whole message would show the report twice.
-const wake = (thread: string, message: string, cwd: string, run: string) =>
+const sendToThread = (thread: string, message: string, cwd: string, run: string) =>
   Effect.tryPromise({
     try: () =>
       new Promise<string>((resolve, reject) => {
@@ -235,6 +235,10 @@ const wake = (thread: string, message: string, cwd: string, run: string) =>
       }),
     catch: (error) => (error instanceof Error ? error : new Error(String(error))),
   });
+
+// A run that another workflow or a webhook started has no thread; its caller reads the result.
+const wake = (thread: string, message: string, cwd: string, run: string) =>
+  thread.trim() === "" ? Effect.succeed("No thread to tell.") : sendToThread(thread, message, cwd, run);
 
 const WAKE = "Tell the thread that started the run";
 
@@ -327,7 +331,7 @@ const UlwInput = Schema.Struct({
   scope: Schema.Array(Schema.String),
   checks: Schema.Array(Schema.String), // every verify command and final check
   flows: Schema.String, // device flows, each with steps and the expected result; or ""
-  thread: Schema.String, // the main thread to wake
+  thread: Schema.String, // the main thread to wake, or "" when another workflow invokes the run
   omt: Omt, // how to run omt, such as ["omt"] or ["/repo/.omt3/bin/omt"]
 });
 
@@ -400,9 +404,9 @@ const ulwOnEnd = (input: typeof UlwInput.Type, end: { id: string; outcome: strin
         end.id,
       ).pipe(Effect.asVoid);
 
-workflow(
+const ulw = workflow(
   "omt-ulw",
-  { version: 5, payload: UlwInput, returns: UlwResult, onEnd: ulwOnEnd },
+  { version: 6, payload: UlwInput, returns: UlwResult, onEnd: ulwOnEnd },
   Effect.fn(function* (input, run) {
     yield* title(`Review and QA of ${input.plan}, round ${input.round}`);
     yield* label("ulw", input.project, input.thread);
@@ -560,7 +564,7 @@ const ReviewInput = Schema.Struct({
   oracle: Schema.NullOr(Schema.String), // the oracle's --against family, or null for no oracle pass
   pr: Schema.optional(Schema.String), // the web address of the PR under review
   profile: Schema.optional(Schema.String), // the run's --profile, because a review plan has no plan file to name it
-  thread: Schema.String,
+  thread: Schema.String, // the thread to wake, or "" when another workflow invokes the run
   omt: Omt,
 });
 
@@ -572,6 +576,7 @@ const Oracle = Schema.Struct({
 const ReviewResult = Schema.Struct({
   groups: Schema.Array(Schema.Struct({ unit: Schema.String, report: Report })),
   oracle: Schema.NullOr(Oracle),
+  report: Schema.String, // the short report of reviewReport
 });
 
 const reportOnly = (input: typeof ReviewInput.Type, task: string) =>
@@ -591,9 +596,9 @@ const reviewOnEnd = (input: typeof ReviewInput.Type, end: { id: string; outcome:
         end.id,
       ).pipe(Effect.asVoid);
 
-workflow(
+const codeReview = workflow(
   "omt-code-review",
-  { version: 5, payload: ReviewInput, returns: ReviewResult, onEnd: reviewOnEnd },
+  { version: 6, payload: ReviewInput, returns: ReviewResult, onEnd: reviewOnEnd },
   Effect.fn(function* (input, run) {
     yield* title(`Code review of ${input.slug}, round ${input.round}`);
     yield* label("code-review", input.project, input.thread, input.pr ?? "");
@@ -691,7 +696,7 @@ workflow(
         run.id,
       ),
     );
-    return { groups, oracle };
+    return { groups, oracle, report };
   }),
 );
 

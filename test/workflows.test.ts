@@ -14,6 +14,7 @@ const SHIPPED: Record<string, string> = {
   "omt-ulw@3 omt-code-review@3 omt-climb@2": "5e0a57fd8b79944193112c9ea1aad0b0413dfa1e6a4f9453876d4b87190be7d9",
   "omt-ulw@4 omt-code-review@4 omt-climb@3": "d3f676faf54f325fc18645a4d0d826114531cdb707505915bbb0b9860fd2f9bd",
   "omt-ulw@5 omt-code-review@5 omt-climb@4": "f387f2e2575cea8b4d0ab6180f5f5999418396b08416b021005aa295938cc5b5",
+  "omt-ulw@6 omt-code-review@6 omt-climb@4": "0fd8893016cc83c6536d0ab962f0d027e55c79f75e6de093e28b7b44d934cebf",
 };
 
 test("workflows/omt.ts raises a workflow version whenever its text changes", () => {
