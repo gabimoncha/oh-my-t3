@@ -1065,6 +1065,267 @@ const fix = workflow(
   }),
 );
 
+// ---------- webhook intake, shared by omt-triage and omt-pr-review ----------
+
+// omt-setup writes this store key: "github:<owner>/<repo>" and "linear:<workspace>/<TEAM>" map to the T3
+// project folder and the omt command of that project.
+const PROJECTS = "omt/projects";
+const Connected = Schema.Struct({ project: Schema.String, omt: Omt });
+const Projects = Schema.Record(Schema.String, Connected);
+export type ProjectMap = Record<string, { project: string; omt: readonly string[] }>;
+
+// The label that a person adds on a public repo to let omt work on an issue or a PR.
+export const APPROVAL_LABEL = "auto";
+
+export interface HookRequest {
+  headers: Record<string, string | undefined>;
+  body: string;
+}
+
+const parseBody = (body: string): Record<string, any> | undefined => {
+  try {
+    const value: unknown = JSON.parse(body);
+    return value !== null && typeof value === "object" ? (value as Record<string, any>) : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+const LINEAR_ISSUE = /^https:\/\/linear\.app\/([^/]+)\/issue\/([A-Za-z][A-Za-z0-9]*)-(\d+)(?:[/?#]|$)/;
+
+export type IssueEvent =
+  | { start: { source: "github" | "linear"; key: string; url: string; repo: string; project: string; omt: readonly string[] } }
+  | { skip: string };
+
+// The first gate: what the delivery claims. Only its address is trusted; issueAllowed decides on the
+// state that the run reads back from the tracker.
+export function readIssueEvent(request: HookRequest, projects: ProjectMap): IssueEvent {
+  const body = parseBody(request.body);
+  if (body === undefined) return { skip: "the body is not JSON" };
+  const github = request.headers["x-github-event"];
+  if (github !== undefined) {
+    if (github !== "issues") return { skip: `a GitHub ${github} event, not an issue event` };
+    const issue = body.issue;
+    if (typeof issue?.html_url !== "string" || issue.pull_request !== undefined) return { skip: "no issue in the event" };
+    const action = body.action;
+    if (action === "labeled") {
+      if (body.label?.name !== APPROVAL_LABEL) return { skip: `the label ${String(body.label?.name)} is not ${APPROVAL_LABEL}` };
+    } else if (action !== "opened") {
+      return { skip: `the issue was ${String(action)}, not opened or labeled ${APPROVAL_LABEL}` };
+    }
+    if (issue.state !== "open") return { skip: "the issue is not open" };
+    const repo = String(body.repository?.full_name ?? "").toLowerCase();
+    const connected = projects[`github:${repo}`];
+    if (connected === undefined) return { skip: `the repo ${repo} is not connected` };
+    return { start: { source: "github", key: `github/${repo}/${String(issue.number)}`, url: issue.html_url, repo, ...connected } };
+  }
+  if (body.type === "Issue") {
+    if (body.action !== "create") return { skip: `the Linear issue was ${String(body.action)}, not created` };
+    const url = String(body.url ?? body.data?.url ?? "");
+    const match = LINEAR_ISSUE.exec(url);
+    if (match === null) return { skip: "no Linear issue address in the event" };
+    const [, workspace = "", team = "", number = ""] = match;
+    const repo = `${workspace.toLowerCase()}/${team.toUpperCase()}`;
+    const connected = projects[`linear:${repo}`];
+    if (connected === undefined) return { skip: `the Linear team ${repo} is not connected` };
+    return { start: { source: "linear", key: `linear/${repo}-${number}`, url, repo, ...connected } };
+  }
+  return { skip: "not a GitHub or Linear issue event" };
+}
+
+export interface IssueState {
+  open: boolean;
+  writable: boolean; // T3 can write to the issue with the project's account
+  isPublic: boolean; // the repository is public; false for Linear
+  labels: readonly string[];
+}
+
+// The second gate, on what the run read back. A public repo needs the approval label.
+export function issueAllowed(state: IssueState): { allowed: true } | { allowed: false; reason: string } {
+  if (!state.open) return { allowed: false, reason: "the issue is not open" };
+  if (!state.writable) return { allowed: false, reason: "the connected project cannot write to this issue" };
+  if (state.isPublic && !state.labels.includes(APPROVAL_LABEL)) {
+    return { allowed: false, reason: `the repo is public and the issue has no ${APPROVAL_LABEL} label` };
+  }
+  return { allowed: true };
+}
+
+// Claims a key once, after the gates, so that a skipped delivery never blocks a later one. The run that
+// holds the claim releases it in onEnd when it did not complete.
+const claim = (key: string, run: string) =>
+  step(
+    "Claim the work",
+    { returns: Schema.Boolean },
+    store.entry(`omt/claimed/${key}`, Schema.String).update((current) => (Option.isSome(current) ? current.value : run)).pipe(
+      Effect.map((now) => Option.isSome(now) && now.value === run),
+    ),
+  );
+
+const release = (key: string, end: { id: string; outcome: string }) =>
+  end.outcome === "completed"
+    ? Effect.void
+    : store.entry(`omt/claimed/${key}`, Schema.String).update((current) =>
+        Option.isSome(current) && current.value !== end.id ? current.value : undefined,
+      ).pipe(Effect.asVoid);
+
+const readProjects = () =>
+  step(
+    "Read the connected projects",
+    { returns: Projects },
+    store.entry(PROJECTS, Projects).get.pipe(Effect.map((found) => (Option.isSome(found) ? found.value : {}))),
+  );
+
+// The part of T3's IssueDetail that the gate reads.
+const IssueDetailRow = Schema.Struct({
+  displayKey: Schema.String,
+  url: Schema.String,
+  open: Schema.Boolean,
+  writable: Schema.Boolean,
+  labels: Schema.Array(Schema.String),
+});
+const detailRow = (detail: { displayKey: string; url: string; state: { category: string }; writable: boolean; labels: readonly { name: string }[] }) => ({
+  displayKey: detail.displayKey,
+  url: detail.url,
+  open: detail.state.category === "open",
+  writable: detail.writable,
+  labels: detail.labels.map((label) => label.name),
+});
+
+// The repo's visibility, from GitHub itself rather than from the delivery.
+const isPublicRepo = (repo: string, project: string) =>
+  step.try(
+    "Read the repo's visibility",
+    { returns: Schema.Boolean },
+    exec("gh", ["api", `repos/${repo}`, "--jq", ".private"], project).pipe(Effect.map((out) => out.trim() !== "true")),
+  );
+
+// ---------- omt-triage ----------
+
+const TriageInput = Schema.Struct({
+  project: Schema.String,
+  issue: Schema.String, // the issue's web address
+  thread: Schema.optional(Schema.String),
+  omt: Omt,
+});
+
+const Triage = Schema.Struct({
+  kind: Schema.Literals(["bug", "feature", "chore", "question", "duplicate", "other"]),
+  tier: Schema.Literals(["LIGHT", "HEAVY"]),
+  clear: Schema.Boolean, // the report says enough to act on without asking
+  duplicateOf: Schema.String, // the web address of the issue it repeats, or ""
+  summary: Schema.String, // the comment for the issue: what it asks, and what happens next
+});
+
+const TriageResult = Schema.Struct({
+  ...Triage.fields,
+  next: Schema.String, // what the run did after the comment
+});
+
+const triageTask = (told: typeof Told.Type) =>
+  [
+    "Triage this issue for the repository in your project folder. Read the code that it names. Change nothing.",
+    "Return kind (bug, feature, chore, question, duplicate, or other), tier (LIGHT: one or two small changes in one area with no design decision; HEAVY: anything else), clear (true when the report says enough to act on without asking), duplicateOf (the web address of an open issue that it repeats, or \"\"), and summary.",
+    "The summary is the comment that goes on the issue, in 2 to 4 plain sentences: what the issue asks, where in the code it lands with `path`, and what happens next. Put no local folder path in it.",
+    quoted(told),
+  ].join("\n\n");
+
+// onEnd cannot see the body's variables, so it reads the claim key from the delivery again. Every repo
+// counts as connected here, because only the key matters.
+const anyProject = new Proxy({}, { get: () => ({ project: "", omt: [] }) }) as ProjectMap;
+const triageKey = (payload: typeof TriageInput.Type | HookRequest): string | undefined => {
+  if (!("headers" in payload)) return undefined;
+  const event = readIssueEvent(payload, anyProject);
+  return "start" in event ? `triage/${event.start.key}` : undefined;
+};
+
+const triage = workflow(
+  "omt-triage",
+  {
+    version: 1,
+    payload: Schema.Union([WebhookRequest, TriageInput]),
+    returns: TriageResult,
+    triggers: [webhook("github-issues"), webhook("linear")],
+    onEnd: (payload: typeof TriageInput.Type | HookRequest, end: { id: string; outcome: string }) => {
+      const key = triageKey(payload);
+      return key === undefined ? Effect.void : release(key, end);
+    },
+  },
+  Effect.fn(function* (payload: typeof TriageInput.Type | HookRequest, run: { id: string }) {
+    let work: { project: string; issue: string; omt: readonly string[]; thread: string };
+    if ("headers" in payload) {
+      const projects = yield* readProjects();
+      const event = readIssueEvent(payload, projects);
+      if ("skip" in event) return yield* skip(event.skip);
+      const read = yield* step.try(
+        "Read the issue back",
+        { returns: IssueDetailRow },
+        issues.read({ project: event.start.project, url: event.start.url }).pipe(Effect.map(detailRow)),
+      );
+      if (read.outcome === "failed") return yield* stop(`the issue could not be read: ${read.reason}`);
+      if (event.start.source === "linear" && read.value.displayKey.toUpperCase() !== event.start.key.split("/").pop()?.toUpperCase()) {
+        return yield* skip(`the connected project read ${read.value.displayKey}, not the issue in the event`);
+      }
+      let isPublic = false;
+      if (event.start.source === "github") {
+        const visibility = yield* isPublicRepo(event.start.repo, event.start.project);
+        if (visibility.outcome === "failed") return yield* stop(`gh could not read the repo: ${visibility.reason}`);
+        isPublic = visibility.value;
+      }
+      const gate = issueAllowed({ open: read.value.open, writable: read.value.writable, isPublic, labels: read.value.labels });
+      if (!gate.allowed) return yield* skip(gate.reason);
+      if (!(yield* claim(`triage/${event.start.key}`, run.id))) return yield* skip("another run already works on this issue");
+      work = { project: event.start.project, issue: read.value.url, omt: event.start.omt, thread: "" };
+    } else {
+      work = { project: payload.project, issue: payload.issue, omt: payload.omt, thread: payload.thread ?? "" };
+    }
+
+    const told = yield* readWork({ project: work.project, issue: work.issue, omt: work.omt });
+    yield* title(`Triage ${told.key}: ${told.title}`);
+    yield* tags(["triage"]);
+    yield* subject(work.issue);
+    const routed = yield* step.try(
+      "Pick the triage model",
+      { returns: Routed },
+      route(work.omt, work.project, `issue-${slugKey(told.key)}`, { role: "research", unit: "TRIAGE", round: 1, task: triageTask(told) }),
+    );
+    if (routed.outcome === "failed") return yield* stop(`no research target: ${routed.reason}`);
+    const triaged = yield* runRouted("Triage the issue", routed.value, {
+      project: work.project,
+      returns: Triage,
+      interactionMode: "plan",
+      timeout: "30 minutes",
+    });
+    if (triaged.outcome === "failed") return yield* stop(`the triage agent failed: ${triaged.reason}`);
+    const found = triaged.value;
+    const actionable = found.clear && found.tier === "LIGHT" && found.duplicateOf === "";
+    const plan = !actionable
+      ? "A person picks this up next."
+      : found.kind === "bug"
+        ? "omt tries to reproduce it next, and opens a draft PR when a small fix passes review and QA."
+        : found.kind === "feature" || found.kind === "chore"
+          ? "omt makes the change next, and opens a draft PR when it passes review and QA."
+          : "A person picks this up next.";
+    yield* step.try("Comment the triage", { returns: Schema.Void }, issues.comment({ project: work.project, url: work.issue }, `${found.summary.trim()}\n\n${plan}`));
+
+    let next = "handed to a person";
+    const target = { project: work.project, issue: work.issue, omt: work.omt };
+    if (actionable && found.kind === "bug") {
+      const reproduced = yield* invoke("Reproduce the bug", reproduce, target);
+      if (reproduced.outcome !== "completed") next = `reproduce ${reproduced.outcome}: ${reproduced.reason}`;
+      else if (!reproduced.value.reproduced) next = "not reproduced; asked for steps";
+      else {
+        const fixed = yield* invoke("Fix the bug", fix, { ...target, repro: reproduced.value });
+        next = fixed.outcome === "completed" ? `draft PR ${fixed.value.pr}` : `fix ${fixed.outcome}: ${fixed.reason}`;
+      }
+    } else if (actionable && (found.kind === "feature" || found.kind === "chore")) {
+      const fixed = yield* invoke("Make the change", fix, target);
+      next = fixed.outcome === "completed" ? `draft PR ${fixed.value.pr}` : `fix ${fixed.outcome}: ${fixed.reason}`;
+    }
+    yield* step.try(WAKE, { returns: Schema.String }, wake(work.thread, `omt-triage run ${run.id} for ${told.key}: ${found.kind}, ${found.tier}. ${next}.`, work.project, run.id));
+    return { ...found, next };
+  }),
+);
+
 // ---------- omt-climb ----------
 
 // The climb rules: pure functions of the scores, exported for test/workflows.test.ts.

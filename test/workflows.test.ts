@@ -14,7 +14,7 @@ const SHIPPED: Record<string, string> = {
   "omt-ulw@3 omt-code-review@3 omt-climb@2": "5e0a57fd8b79944193112c9ea1aad0b0413dfa1e6a4f9453876d4b87190be7d9",
   "omt-ulw@4 omt-code-review@4 omt-climb@3": "d3f676faf54f325fc18645a4d0d826114531cdb707505915bbb0b9860fd2f9bd",
   "omt-ulw@5 omt-code-review@5 omt-climb@4": "f387f2e2575cea8b4d0ab6180f5f5999418396b08416b021005aa295938cc5b5",
-  "omt-ulw@6 omt-code-review@6 omt-reproduce@1 omt-fix@1 omt-climb@4": "aae481a1a924d87d0c18148d9e0277f1abacf6127a1c3724b25c9984162d2055",
+  "omt-ulw@6 omt-code-review@6 omt-reproduce@1 omt-fix@1 omt-triage@1 omt-climb@4": "66fb4eaf6f84baf863ed17d67c196d9fd626672af8925b7558d0e8fb83f1ded2",
 };
 
 test("workflows/omt.ts raises a workflow version whenever its text changes", () => {
@@ -217,4 +217,51 @@ test("climbTable shows the calibrated current score with its raw score", () => {
     rules.climbTable(state(scores, 2, { judges: [judge("sol")] })),
     ["| Judge | Tier | Subject | R1 | R2 |", "| --- | --- | --- | --- | --- |", "| sol | 1 | current | 8 | 8.7 (9.2) |", "| sol | 1 | baseline | 8 | 8.5 |"].join("\n"),
   );
+});
+
+const connected = {
+  "github:acme/app": { project: "/work/app", omt: ["omt"] },
+  "linear:acme/ENG": { project: "/work/app", omt: ["omt"] },
+};
+const githubIssue = (action: string, extra: Record<string, unknown> = {}, issue: Record<string, unknown> = {}) => ({
+  headers: { "x-github-event": "issues" },
+  body: JSON.stringify({
+    action,
+    issue: { number: 7, html_url: "https://github.com/acme/app/issues/7", state: "open", ...issue },
+    repository: { full_name: "Acme/App", private: false },
+    ...extra,
+  }),
+});
+const linearIssue = (action: string, url = "https://linear.app/acme/issue/ENG-12/crash-on-save") => ({
+  headers: { "linear-event": "Issue" },
+  body: JSON.stringify({ action, type: "Issue", url, data: { identifier: "ENG-12" } }),
+});
+const skipped = (event: { skip?: string }) => event.skip ?? "started";
+
+test("readIssueEvent starts only an opened issue, an issue labeled auto, or a new Linear issue of a connected project", () => {
+  assert.deepEqual(rules.readIssueEvent(githubIssue("opened"), connected), {
+    start: { source: "github", key: "github/acme/app/7", url: "https://github.com/acme/app/issues/7", repo: "acme/app", project: "/work/app", omt: ["omt"] },
+  });
+  assert.equal(rules.readIssueEvent(githubIssue("labeled", { label: { name: "auto" } }), connected).start.key, "github/acme/app/7");
+  assert.deepEqual(rules.readIssueEvent(linearIssue("create"), connected), {
+    start: { source: "linear", key: "linear/acme/ENG-12", url: "https://linear.app/acme/issue/ENG-12/crash-on-save", repo: "acme/ENG", project: "/work/app", omt: ["omt"] },
+  });
+  assert.equal(skipped(rules.readIssueEvent(githubIssue("labeled", { label: { name: "bug" } }), connected)), "the label bug is not auto");
+  assert.equal(skipped(rules.readIssueEvent(githubIssue("edited"), connected)), "the issue was edited, not opened or labeled auto");
+  assert.equal(skipped(rules.readIssueEvent(githubIssue("opened", {}, { state: "closed" }), connected)), "the issue is not open");
+  assert.equal(skipped(rules.readIssueEvent(githubIssue("opened", {}, { pull_request: {} }), connected)), "no issue in the event");
+  assert.equal(skipped(rules.readIssueEvent({ ...githubIssue("opened"), headers: { "x-github-event": "push" } }, connected)), "a GitHub push event, not an issue event");
+  assert.equal(skipped(rules.readIssueEvent(githubIssue("opened", { repository: { full_name: "acme/other" } }), connected)), "the repo acme/other is not connected");
+  assert.equal(skipped(rules.readIssueEvent(linearIssue("update"), connected)), "the Linear issue was update, not created");
+  assert.equal(skipped(rules.readIssueEvent(linearIssue("create", "https://linear.app/acme/issue/OPS-3/x"), connected)), "the Linear team acme/OPS is not connected");
+  assert.equal(skipped(rules.readIssueEvent({ headers: {}, body: "not json" }, connected)), "the body is not JSON");
+});
+
+test("issueAllowed needs an open writable issue, and the auto label on a public repo whatever the delivery claimed", () => {
+  const state = { open: true, writable: true, isPublic: false, labels: [] };
+  assert.deepEqual(rules.issueAllowed(state), { allowed: true });
+  assert.deepEqual(rules.issueAllowed({ ...state, isPublic: true }), { allowed: false, reason: "the repo is public and the issue has no auto label" });
+  assert.deepEqual(rules.issueAllowed({ ...state, isPublic: true, labels: ["auto"] }), { allowed: true });
+  assert.deepEqual(rules.issueAllowed({ ...state, open: false }), { allowed: false, reason: "the issue is not open" });
+  assert.deepEqual(rules.issueAllowed({ ...state, writable: false }), { allowed: false, reason: "the connected project cannot write to this issue" });
 });
