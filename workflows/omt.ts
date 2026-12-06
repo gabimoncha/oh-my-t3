@@ -858,6 +858,213 @@ const reproduce = workflow(
   }),
 );
 
+// ---------- omt-fix ----------
+
+// A fix that changes more lines than this is not LIGHT work, the same line as a small omt-code-review.
+const FIX_LINE_LIMIT = 200;
+
+const FixInput = Schema.Struct({
+  ...Work.fields,
+  repro: Schema.optional(ReproResult), // the result of omt-reproduce; its agent thread makes the fix
+});
+
+const Fix = Schema.Struct({
+  tier: Schema.Literals(["LIGHT", "HEAVY"]),
+  reason: Schema.String, // why HEAVY, or what the fix does
+  head: Schema.String, // git rev-parse HEAD after the commit
+  worktree: Schema.String, // git rev-parse --show-toplevel
+  scope: Schema.Array(Schema.String), // the changed paths
+  checks: Schema.Array(Schema.String), // the commands that prove the fix, run from the worktree root
+});
+
+const Opened = Schema.Struct({ url: Schema.String });
+
+const FixResult = Schema.Struct({
+  outcome: Schema.Literals(["opened", "handed-back"]),
+  reason: Schema.String,
+  branch: Schema.String,
+  head: Schema.String,
+  pr: Schema.String, // the draft PR's web address, or ""
+  worktree: Schema.String,
+});
+
+const issueFixTask = (told: typeof Told.Type, repro: typeof ReproResult.Type | undefined, branch: string) =>
+  [
+    repro === undefined
+      ? `Make the change that this report asks for, on branch \`${branch}\` of your worktree.`
+      : `New task in this thread: fix the bug that you reproduced. The failing command \`${repro.command}\` must pass. You may change product code now; keep your test.`,
+    `Only LIGHT work: one or two small changes in one area, with no design decision, and at most ${FIX_LINE_LIMIT} changed lines. When the change needs more, or a decision that the report does not make, change nothing and return tier HEAVY with the reason.`,
+    "Otherwise make the smallest change, run the checks that prove it, and commit. Do not push and do not open a PR.",
+    "Return the tier, the reason, `git rev-parse HEAD` as head, `git rev-parse --show-toplevel` as worktree, the changed paths as scope, and the commands that prove the change as checks.",
+    quoted(told),
+  ].join("\n\n");
+
+const prTask = (told: typeof Told.Type, branch: string, body: string) =>
+  [
+    `New task in this thread, which replaces the git rule of your brief: open a draft pull request for the pushed branch \`${branch}\` with the T3 tool pull_request_create, with head \`${branch}\` and draft true. Push nothing and change no files.`,
+    `Title: a Conventional Commit subject for the change, such as \`fix: <what it fixes>\`, about ${told.title.slice(0, 80)}.`,
+    `Body, exactly:\n\n${body}`,
+    "Return the PR's web address as url. When the tool refuses, return its error as url.",
+  ].join("\n\n");
+
+// Changed lines between two commits, from git diff --shortstat.
+export function changedLines(shortstat: string): number {
+  const count = (word: string) => Number(new RegExp(`(\\d+) ${word}`).exec(shortstat)?.[1] ?? 0);
+  return count("insertion") + count("deletion");
+}
+
+const fix = workflow(
+  "omt-fix",
+  { version: 1, payload: FixInput, returns: FixResult, concurrency: 2 },
+  Effect.fn(function* (work, run) {
+    if ((work.issue === undefined) === (work.goal === undefined)) return yield* stop("give exactly one of issue and goal");
+    if (work.repro !== undefined && !work.repro.reproduced) return yield* stop("the bug was not reproduced");
+    const told = yield* readWork(work);
+    yield* title(`Fix ${told.key}: ${told.title}`);
+    yield* tags(["fix"]);
+    if (work.issue !== undefined) yield* subject(work.issue);
+    else if ((work.thread ?? "") !== "") yield* subject({ threadId: work.thread });
+    const thread = work.thread ?? "";
+    const base = yield* defaultBranch(work.project);
+    const branch = work.repro?.branch ?? branchOf(told, run.id);
+    let dir = work.repro?.worktree ?? "";
+
+    // Hand-backs name the branch and the run on the issue. The worktree path stays off the tracker,
+    // because a public issue would show the local folder.
+    const handBack = (reason: string, head: string) =>
+      Effect.gen(function* () {
+        if (work.issue !== undefined) {
+          yield* step.try(
+            "Hand the issue back",
+            { returns: Schema.Void },
+            issues.comment(
+              { project: work.project, url: work.issue },
+              `omt did not open a PR for this issue: ${reason}${branch === "" ? "" : `\n\nThe work so far is on the local branch \`${branch}\``} (run ${run.id}).`,
+            ),
+          );
+        }
+        yield* step.try(
+          WAKE,
+          { returns: Schema.String },
+          wake(thread, `omt-fix run ${run.id} for ${told.key} handed back: ${reason}. Branch ${branch}, worktree ${dir}, head ${head}.`, work.project, run.id),
+        );
+        return yield* stop(reason);
+      });
+
+    // The worker: the reproduce agent's thread when there is one, else a routed execute agent.
+    let driver = work.repro?.driver ?? "";
+    let worker: { threadId: string };
+    let made: typeof Fix.Type;
+    if (work.repro !== undefined) {
+      const continued = yield* agent.try("Fix the bug", {
+        thread: { threadId: work.repro.thread },
+        brief: issueFixTask(told, work.repro, branch),
+        returns: Fix,
+        timeout: "2 hours",
+      });
+      if (continued.outcome === "failed") return yield* handBack(`the fix agent failed: ${continued.reason}`, work.repro.head);
+      worker = continued.thread;
+      made = continued.value;
+    } else {
+      const routed = yield* step.try(
+        "Pick the fix model",
+        { returns: Routed },
+        route(work.omt, work.project, `issue-${slugKey(told.key)}`, { role: "execute", unit: "FIX", round: 1, task: issueFixTask(told, undefined, branch) }),
+      );
+      if (routed.outcome === "failed") return yield* stop(`no execute target: ${routed.reason}`);
+      const done = yield* runRouted("Make the change", routed.value, {
+        project: work.project,
+        returns: Fix,
+        workspace: fromOrigin(base),
+        timeout: "2 hours",
+      });
+      if (done.outcome === "failed") return yield* handBack(`the fix agent failed: ${done.reason}`, "");
+      worker = done.thread;
+      made = done.value;
+      driver = done.model.instanceId;
+      yield* step("Name the branch", { returns: Schema.String }, exec("git", ["switch", "-c", branch], made.worktree).pipe(Effect.as(branch)));
+    }
+    dir = made.worktree;
+    if (made.tier === "HEAVY") return yield* handBack(`this needs more than a small fix: ${made.reason}`, made.head);
+
+    const measure = (name: string, head: string) =>
+      step(
+        name,
+        { returns: Schema.Struct({ base: Schema.String, lines: Schema.Number }) },
+        Effect.gen(function* () {
+          const from = (yield* exec("git", ["merge-base", base, head], dir)).trim();
+          const lines = changedLines(yield* exec("git", ["diff", "--shortstat", from, head], dir));
+          return { base: from, lines };
+        }),
+      );
+    const size = yield* measure("Measure the change", made.head);
+    if (size.lines > FIX_LINE_LIMIT) return yield* handBack(`the change has ${size.lines} changed lines, over the limit of ${FIX_LINE_LIMIT}`, made.head);
+
+    const checks = [...(work.repro === undefined ? [] : [work.repro.command]), ...made.checks.filter((check) => check !== work.repro?.command)];
+    const checked = yield* invoke("Review and QA", ulw, {
+      project: work.project,
+      plan: `issue-${slugKey(told.key)}`,
+      round: 1,
+      base: size.base,
+      head: made.head,
+      review: "review",
+      family: driver,
+      context: [`Fix for ${told.key}: ${made.reason}`, work.repro === undefined ? "" : `Reproduced with \`${work.repro.command}\`. Likely cause: ${work.repro.rootCause}`, quoted(told)].join("\n\n"),
+      scope: made.scope,
+      checks,
+      flows: "",
+      thread: "",
+      omt: work.omt,
+    });
+    if (checked.outcome !== "completed") return yield* handBack(`the review and QA run ${checked.outcome}: ${checked.reason}`, made.head);
+    const result = checked.value;
+    const review = result.review;
+    if (result.outcome !== "verified") return yield* handBack(`review and QA ended ${result.outcome}`, result.head);
+    if (review === null || review.verdict !== "APPROVE") return yield* handBack(`the reviewer did not approve (${review?.verdict ?? "no review"}): ${review?.summary ?? ""}`, result.head);
+    // A QA fix after the review makes a commit that no reviewer approved.
+    if (review.head !== result.head) return yield* handBack(`QA needed fixes after the review, so the final commit ${result.head} has no approval`, result.head);
+
+    // The worker's branch moves to the approved commit, and the push runs the repository's hooks.
+    const pushed = yield* step.try(
+      "Push the approved commit",
+      { returns: Schema.String },
+      Effect.gen(function* () {
+        yield* exec("git", ["merge", "--ff-only", result.head], dir);
+        const local = (yield* exec("git", ["rev-parse", "HEAD"], dir)).trim();
+        if (local !== result.head) return yield* Effect.fail(new Error(`the branch is at ${local}, not ${result.head}`));
+        const from = (yield* exec("git", ["merge-base", base, local], dir)).trim();
+        const lines = changedLines(yield* exec("git", ["diff", "--shortstat", from, local], dir));
+        if (lines > FIX_LINE_LIMIT) return yield* Effect.fail(new Error(`the approved change has ${lines} changed lines`));
+        yield* exec("git", ["push", "-u", "origin", branch], dir);
+        const remote = (yield* exec("git", ["ls-remote", "origin", `refs/heads/${branch}`], dir)).split(/\s/)[0] ?? "";
+        if (remote !== result.head) return yield* Effect.fail(new Error(`origin has ${remote || "nothing"} for ${branch}, not ${result.head}`));
+        return result.head;
+      }),
+    );
+    if (pushed.outcome === "failed") return yield* handBack(`the push failed: ${pushed.reason}`, result.head);
+
+    const body = [
+      made.reason,
+      work.issue === undefined ? "" : `Fixes ${work.issue}`,
+      work.repro === undefined ? "" : `Reproduced with \`${work.repro.command}\`. Likely cause: ${work.repro.rootCause}`,
+      `Cross-family review: ${review.verdict}. ${review.summary}`,
+      ...(review.notes.length === 0 ? [] : [`Reviewer notes:\n${review.notes.map((note) => `- ${note}`).join("\n")}`]),
+      `QA: ${result.qa?.verdict ?? "not run"}\n${(result.qa?.checks ?? []).map((check) => `- \`${check.command}\` exit ${check.exit}`).join("\n")}`,
+      `Made by the omt-fix workflow, run ${run.id}.`,
+    ].filter((part) => part !== "").join("\n\n");
+    const opened = yield* agent.try("Open the draft PR", { thread: worker, brief: prTask(told, branch, body), returns: Opened, timeout: "20 minutes" });
+    if (opened.outcome === "failed" || !web(opened.value.url)) {
+      return yield* handBack(`the branch is pushed, but the draft PR did not open: ${opened.outcome === "failed" ? opened.reason : opened.value.url}`, result.head);
+    }
+    const pr = opened.value.url;
+    if (work.issue !== undefined) {
+      yield* step.try("Link the PR on the issue", { returns: Schema.Void }, issues.comment({ project: work.project, url: work.issue }, `omt opened a draft PR for this issue: ${pr}`));
+    }
+    yield* step.try(WAKE, { returns: Schema.String }, wake(thread, `omt-fix run ${run.id} for ${told.key} opened the draft PR ${pr} at ${result.head}.`, work.project, run.id));
+    return { outcome: "opened" as const, reason: made.reason, branch, head: result.head, pr, worktree: dir };
+  }),
+);
+
 // ---------- omt-climb ----------
 
 // The climb rules: pure functions of the scores, exported for test/workflows.test.ts.
