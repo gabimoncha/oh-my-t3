@@ -14,10 +14,7 @@ const SHIPPED: Record<string, string> = {
   "omt-ulw@3 omt-code-review@3 omt-climb@2": "5e0a57fd8b79944193112c9ea1aad0b0413dfa1e6a4f9453876d4b87190be7d9",
   "omt-ulw@4 omt-code-review@4 omt-climb@3": "d3f676faf54f325fc18645a4d0d826114531cdb707505915bbb0b9860fd2f9bd",
   "omt-ulw@5 omt-code-review@5 omt-climb@4": "f387f2e2575cea8b4d0ab6180f5f5999418396b08416b021005aa295938cc5b5",
-  "omt-ulw@6 omt-code-review@6 omt-reproduce@1 omt-fix@1 omt-triage@1 omt-pr-review@1 omt-climb@4": "27bccee71146f5027a4f8610f2fbf45b54b020ffde76b3aa0966b76f383ed39a",
-  "omt-ulw@6 omt-code-review@6 omt-reproduce@2 omt-fix@2 omt-triage@2 omt-pr-review@2 omt-climb@4": "bb0b4d93a1749d3b95820f50c615174bc21c2d63229a15a6e38d28749416ad11",
-  "omt-ulw@6 omt-code-review@6 omt-reproduce@2 omt-fix@2 omt-triage@3 omt-pr-review@2 omt-climb@4": "1c5a729cb591f2ea3a25bcfb5283a543fd24543a86557ed4b0bc17144851e106",
-  "omt-ulw@6 omt-code-review@6 omt-reproduce@2 omt-fix@2 omt-triage@3 omt-pr-review@3 omt-climb@4": "6198c16b524ff1d8f155a45255cf9e8fd7bcf5c8a0e38227d866918681e28a6e",
+  "omt-ulw@6 omt-code-review@6 omt-reproduce@2 omt-fix@3 omt-triage@4 omt-pr-review@4 omt-climb@4": "34b7989151d89718bb95dd5f4aedf58edd82c272cc277a011ad61b21f8f77a8c",
 };
 
 test("workflows/omt.ts raises a workflow version whenever its text changes", () => {

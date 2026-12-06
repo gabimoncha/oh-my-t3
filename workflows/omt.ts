@@ -921,7 +921,7 @@ export function changedLines(shortstat: string): number {
 
 const fix = workflow(
   "omt-fix",
-  { version: 2, payload: FixInput, returns: FixResult, concurrency: 2 },
+  { version: 3, payload: FixInput, returns: FixResult, concurrency: 2 },
   Effect.fn(function* (work, run) {
     if ((work.issue === undefined) === (work.goal === undefined)) return yield* stop("give exactly one of issue and goal");
     if (work.repro !== undefined && !work.repro.reproduced) return yield* stop("the bug was not reproduced");
@@ -1063,6 +1063,20 @@ const fix = workflow(
       return yield* handBack(`the branch is pushed, but the draft PR did not open: ${opened.outcome === "failed" ? opened.reason : opened.value.url}`, result.head);
     }
     const pr = opened.value.url;
+    // pull_request_create pushes the branch again, so a commit that the worker made in this turn would reach
+    // the PR without approval. Read the PR back, and close it when its head is not the approved commit.
+    const published = yield* step.try(
+      "Check the PR head",
+      { returns: Schema.String },
+      exec("gh", ["pr", "view", pr, "--json", "headRefOid,headRefName", "--jq", ".headRefName + \" \" + .headRefOid"], dir).pipe(Effect.map((out) => out.trim())),
+    );
+    if (published.outcome === "failed" || published.value !== `${branch} ${result.head}`) {
+      yield* step.try("Close the unapproved PR", { returns: Schema.Void }, pullRequests.act({ project: work.project, url: pr }, "close"));
+      return yield* handBack(
+        `the draft PR did not hold the approved commit ${result.head} (${published.outcome === "failed" ? published.reason : published.value}), so it was closed`,
+        result.head,
+      );
+    }
     if (work.issue !== undefined) {
       yield* step.try("Link the PR on the issue", { returns: Schema.Void }, issues.comment({ project: work.project, url: work.issue }, `omt opened a draft PR for this issue: ${pr}`));
     }
@@ -1168,6 +1182,17 @@ const claim = (key: string, run: string) =>
     ),
   );
 
+// After its comment reaches the tracker, a run keeps its claim even when it is cancelled later, so a
+// second delivery does not post the comment again.
+const markPosted = (key: string, run: string) =>
+  step(
+    "Keep the claim after the comment",
+    { returns: Schema.Void },
+    store.entry(`omt/claimed/${key}`, Schema.String).update((current) =>
+      Option.isSome(current) ? (current.value === run ? `posted:${run}` : current.value) : undefined,
+    ).pipe(Effect.asVoid),
+  );
+
 const release = (key: string, end: { id: string; outcome: string }) =>
   end.outcome === "completed"
     ? Effect.void
@@ -1248,7 +1273,7 @@ const triageKey = (payload: typeof TriageInput.Type | HookRequest): string | und
 const triage = workflow(
   "omt-triage",
   {
-    version: 3,
+    version: 4,
     payload: Schema.Union([WebhookRequest, TriageInput]),
     returns: TriageResult,
     triggers: [webhook("github-issues"), webhook("linear")],
@@ -1259,6 +1284,7 @@ const triage = workflow(
   },
   Effect.fn(function* (payload: typeof TriageInput.Type | HookRequest, run: { id: string }) {
     let work: { project: string; issue: string; omt: readonly string[]; thread: string };
+    let claimed = "";
     if ("headers" in payload) {
       const projects = yield* readProjects();
       const event = readIssueEvent(payload, projects);
@@ -1300,6 +1326,7 @@ const triage = workflow(
       const gate = issueAllowed({ open, writable: read.value.writable, isPublic, labels });
       if (!gate.allowed) return yield* skip(gate.reason);
       if (!(yield* claim(`triage/${event.start.key}`, run.id))) return yield* skip("another run already works on this issue");
+      claimed = `triage/${event.start.key}`;
       work = { project: event.start.project, issue: read.value.url, omt: event.start.omt, thread: "" };
     } else {
       work = { project: payload.project, issue: payload.issue, omt: payload.omt, thread: payload.thread ?? "" };
@@ -1332,6 +1359,7 @@ const triage = workflow(
           ? "omt makes the change next, and opens a draft PR when it passes review and QA."
           : "A person picks this up next.";
     yield* step("Comment the triage", { returns: Schema.Void }, issues.comment({ project: work.project, url: work.issue }, `${trackerText(found.summary)}\n\n${plan}`));
+    if (claimed !== "") yield* markPosted(claimed, run.id);
 
     let next = "handed to a person";
     const target = { project: work.project, issue: work.issue, omt: work.omt };
@@ -1470,7 +1498,7 @@ const removeCheckout = (dir: string) =>
 const prReview = workflow(
   "omt-pr-review",
   {
-    version: 3,
+    version: 4,
     payload: Schema.Union([WebhookRequest, PrReviewInput]),
     returns: Schema.Struct({ pr: Schema.String, head: Schema.String, report: Schema.String }),
     triggers: [webhook("github-prs")],
@@ -1560,6 +1588,7 @@ const prReview = workflow(
     if (reviewed.outcome !== "completed") return yield* stop(`the review ${reviewed.outcome}: ${reviewed.reason}`);
     const report = reviewed.value.report;
     yield* step("Comment the review", { returns: Schema.Void }, pullRequests.comment({ project: target.project, url: pr.url }, `${trackerText(report)}\n\nReviewed commit ${pr.head} (run ${run.id}).`));
+    if ("headers" in payload) yield* markPosted(prReviewKey(target.repo, pr.number, pr.head), run.id);
     yield* step.try(WAKE, { returns: Schema.String }, wake(target.thread, `omt-pr-review run ${run.id} for PR #${pr.number}:\n\n${report}`, target.project, run.id));
     return { pr: pr.url, head: pr.head, report };
   }),
