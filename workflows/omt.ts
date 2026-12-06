@@ -393,7 +393,7 @@ const ulwOnEnd = (input: typeof UlwInput.Type, end: { id: string; outcome: strin
 
 workflow(
   "omt-ulw",
-  { version: 4, payload: UlwInput, returns: UlwResult, onEnd: ulwOnEnd },
+  { version: 5, payload: UlwInput, returns: UlwResult, onEnd: ulwOnEnd },
   Effect.fn(function* (input, run) {
     yield* title(`Review and QA of ${input.plan}, round ${input.round}`);
     yield* label("ulw", input.project, input.thread);
@@ -580,7 +580,7 @@ const reviewOnEnd = (input: typeof ReviewInput.Type, end: { id: string; outcome:
 
 workflow(
   "omt-code-review",
-  { version: 4, payload: ReviewInput, returns: ReviewResult, onEnd: reviewOnEnd },
+  { version: 5, payload: ReviewInput, returns: ReviewResult, onEnd: reviewOnEnd },
   Effect.fn(function* (input, run) {
     yield* title(`Code review of ${input.slug}, round ${input.round}`);
     yield* label("code-review", input.project, input.thread, input.pr ?? "");
@@ -1149,7 +1149,7 @@ const finish = (
 
 workflow(
   "omt-climb",
-  { version: 3, payload: ClimbInput, returns: ClimbResult, onEnd: climbOnEnd, asks: { climb: "Go on with the climb?" } },
+  { version: 4, payload: ClimbInput, returns: ClimbResult, onEnd: climbOnEnd, asks: { climb: "Go on with the climb?" } },
   Effect.fn(function* (input, run) {
     yield* title(`Climb ${input.slug}`);
     yield* label("climb", input.project, input.thread);

@@ -48,7 +48,7 @@ In T3 plan mode, the main thread writes nothing: it leaves out `--save`.
 
 The fixed steps of a build, a review, and a climb run only as [T3 workflows](https://github.com/pingdotgg/t3code/blob/main/docs/user/workflows.md). omt has no in-thread path for them. To set them up:
 
-1. Turn on **Settings → Labs → Workflows** in T3.
+1. Use T3 `v0.1.13` or later, and turn on **Settings → Labs → Workflows**.
 2. Run `omt install` or `omt update`. A user install copies `omt.ts` into the T3 workflows folder (`T3CODE_WORKFLOWS`, or `~/.t3/workflows`). A project install does not copy it, so also run `omt install` once, or `npx oh-my-t3 install` with a one-shot runner.
 3. Run `omt doctor`, or `omt doctor --project`. Its `workflows` line is `FAIL` while the file is missing or Workflows is off, and `PASS` when both are in place.
 
@@ -63,8 +63,6 @@ In the runs:
 - Each run ends by sending a message to the thread that started it. The thread then merges the fixes with a fast-forward, applies its own judgment to the findings, and opens the draft PR, because a workflow cannot open one.
 
 When Workflows is off, or `t3 workflow start` fails, the skill prints one line that says how to turn on Workflows, and stops. A run that stops or is cancelled sends its reason to the thread, and the thread asks you whether to start a new run. Follow each run on the T3 Workflows page, or with `t3 workflow show <run>`.
-
-The workflow file needs T3 `v0.1.13-nightly.20261125.5258` or later.
 
 ### Find a run by its skill, thread, or PR
 
