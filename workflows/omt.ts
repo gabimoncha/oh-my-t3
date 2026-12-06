@@ -1457,11 +1457,7 @@ const readLivePr = (project: string, url: string) =>
 // The checkout of the PR head lives in a folder named after the run, so that onEnd can remove it.
 const prCheckout = (run: string) => join(tmpdir(), `omt-pr-review-${run}`);
 
-const prReviewKey = (payload: typeof PrReviewInput.Type | HookRequest, head: string) => {
-  if (!("headers" in payload)) return undefined;
-  const event = readPrEvent(payload, anyProject);
-  return "start" in event ? `pr-review/${event.start.key}/${head}` : undefined;
-};
+export const prReviewKey = (repo: string, number: number, head: string) => `pr-review/${repo}/${number}/${head}`;
 
 const removeCheckout = (dir: string) =>
   Effect.gen(function* () {
@@ -1474,7 +1470,7 @@ const removeCheckout = (dir: string) =>
 const prReview = workflow(
   "omt-pr-review",
   {
-    version: 2,
+    version: 3,
     payload: Schema.Union([WebhookRequest, PrReviewInput]),
     returns: Schema.Struct({ pr: Schema.String, head: Schema.String, report: Schema.String }),
     triggers: [webhook("github-prs")],
@@ -1482,8 +1478,11 @@ const prReview = workflow(
       Effect.gen(function* () {
         yield* removeCheckout(prCheckout(end.id));
         // The claim key holds the head commit, which the run read; release every claim that this run holds.
-        if (end.outcome === "completed" || prReviewKey(payload, "") === undefined) return;
-        const held = yield* store.entries(`omt/claimed/${prReviewKey(payload, "")}`, Schema.String);
+        if (end.outcome === "completed" || !("headers" in payload)) return;
+        const event = readPrEvent(payload, anyProject);
+        if ("skip" in event) return;
+        const prefix = prReviewKey(event.start.repo, event.start.number, "");
+        const held = yield* store.entries(`omt/claimed/${prefix}`, Schema.String);
         for (const entry of held) if (entry.value === end.id) yield* store.entry(entry.key, Schema.String).delete;
       }),
   },
@@ -1506,7 +1505,7 @@ const prReview = workflow(
       if (visibility.outcome === "failed") return yield* stop(`gh could not read the repo: ${visibility.reason}`);
       const gate = prAllowed({ open: pr.open, draft: pr.draft, isPublic: visibility.value, labels: pr.labels, headRef: pr.headRef, authorIsBot: pr.authorIsBot });
       if (!gate.allowed) return yield* skip(gate.reason);
-      if (!(yield* claim(`pr-review/${target.repo}/${pr.number}/${pr.head}`, run.id))) return yield* skip("this PR head already has a review");
+      if (!(yield* claim(prReviewKey(target.repo, pr.number, pr.head), run.id))) return yield* skip("this PR head already has a review");
     }
     yield* title(`Review of PR #${pr.number}: ${pr.title}`);
     yield* tags(["pr-review"]);
