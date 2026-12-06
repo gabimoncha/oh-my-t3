@@ -14,7 +14,7 @@ const SHIPPED: Record<string, string> = {
   "omt-ulw@3 omt-code-review@3 omt-climb@2": "5e0a57fd8b79944193112c9ea1aad0b0413dfa1e6a4f9453876d4b87190be7d9",
   "omt-ulw@4 omt-code-review@4 omt-climb@3": "d3f676faf54f325fc18645a4d0d826114531cdb707505915bbb0b9860fd2f9bd",
   "omt-ulw@5 omt-code-review@5 omt-climb@4": "f387f2e2575cea8b4d0ab6180f5f5999418396b08416b021005aa295938cc5b5",
-  "omt-ulw@6 omt-code-review@6 omt-reproduce@2 omt-fix@3 omt-triage@4 omt-pr-review@4 omt-climb@4": "69bbd97378a7aeeb8998e0140c9ca16494a76407bb28b57d7f52cdc512ab0bd0",
+  "omt-ulw@6 omt-code-review@6 omt-reproduce@2 omt-fix@4 omt-triage@5 omt-pr-review@5 omt-climb@4": "5b53ae4658208a1bbdeb4f83b55e5daa4bdfba4227f957582242f39f4fe17064",
 };
 
 test("workflows/omt.ts raises a workflow version whenever its text changes", () => {
@@ -303,6 +303,7 @@ test("signatureValid accepts only a delivery signed with the sender's secret, an
   const github = (signature: string) => ({ headers: { "x-github-event": "issues", "x-hub-signature-256": signature }, body });
   assert.equal(rules.senderOf(github("").headers), "github");
   assert.deepEqual(rules.signatureValid("github", github(`sha256=${hmac(body)}`), secret, 0), { valid: true });
+  assert.equal(rules.signatureValid("github", github(`sha256=${hmac(body)}0`), secret, 0).valid, false);
   assert.deepEqual(rules.signatureValid("github", github(`sha256=${hmac(body, "other")}`), secret, 0), { valid: false, reason: "the GitHub signature does not match" });
   assert.deepEqual(rules.signatureValid("github", github(hmac(body)), secret, 0), { valid: false, reason: "the GitHub delivery is not signed" });
   assert.deepEqual(rules.signatureValid("github", { headers: { "x-github-event": "issues" }, body }, secret, 0), { valid: false, reason: "the GitHub delivery is not signed" });

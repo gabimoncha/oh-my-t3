@@ -921,7 +921,7 @@ export function changedLines(shortstat: string): number {
 
 const fix = workflow(
   "omt-fix",
-  { version: 3, payload: FixInput, returns: FixResult, concurrency: 2 },
+  { version: 4, payload: FixInput, returns: FixResult, concurrency: 2 },
   Effect.fn(function* (work, run) {
     if ((work.issue === undefined) === (work.goal === undefined)) return yield* stop("give exactly one of issue and goal");
     if (work.repro !== undefined && !work.repro.reproduced) return yield* stop("the bug was not reproduced");
@@ -1062,20 +1062,22 @@ const fix = workflow(
     if (opened.outcome === "failed" || !/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/[1-9]\d*$/.test(opened.value.url)) {
       return yield* handBack(`the branch is pushed, but the draft PR did not open: ${opened.outcome === "failed" ? opened.reason : opened.value.url}`, result.head);
     }
-    const pr = opened.value.url;
-    // pull_request_create pushes the branch again, so a commit that the worker made in this turn would reach
-    // the PR without approval. Read the PR back, and close it when its head is not the approved commit.
+    // Look up the pushed branch independently before acting on the URL the worker returned.
     const published = yield* step.try(
-      "Check the PR head",
-      { returns: Schema.String },
-      exec("gh", ["pr", "view", pr, "--json", "headRefOid,headRefName", "--jq", ".headRefName + \" \" + .headRefOid"], dir).pipe(Effect.map((out) => out.trim())),
+      "Check the draft PR",
+      { returns: Schema.Struct({ url: Schema.String, state: Schema.String, isDraft: Schema.Boolean, isCrossRepository: Schema.Boolean, headRefOid: Schema.String, headRefName: Schema.String }) },
+      exec("gh", ["pr", "view", branch, "--json", "url,state,isDraft,isCrossRepository,headRefOid,headRefName"], dir).pipe(Effect.map((out) => JSON.parse(out))),
     );
-    if (published.outcome === "failed" || published.value !== `${branch} ${result.head}`) {
-      yield* step.try("Close the unapproved PR", { returns: Schema.Void }, pullRequests.act({ project: work.project, url: pr }, "close"));
-      return yield* handBack(
-        `the draft PR did not hold the approved commit ${result.head} (${published.outcome === "failed" ? published.reason : published.value}), so it was closed`,
-        result.head,
-      );
+    if (published.outcome === "failed") return yield* handBack(`check the pushed branch manually: ${published.reason}`, result.head);
+    const live = published.value;
+    const pr = live.url;
+    if (pr !== opened.value.url || live.isCrossRepository || live.headRefName !== branch || live.state !== "OPEN") {
+      return yield* handBack("the worker did not return an open PR from the pushed branch; check the branch manually", result.head);
+    }
+    if (!live.isDraft || live.headRefOid !== result.head) {
+      const closed = yield* step.try("Close the unapproved PR", { returns: Schema.Void }, pullRequests.act({ project: work.project, url: pr }, "close"));
+      const status = closed.outcome === "failed" ? `could not close PR ${pr}: ${closed.reason}` : `closed PR ${pr}`;
+      return yield* handBack(`expected a draft at ${result.head}, found draft=${live.isDraft} at ${live.headRefOid}; ${status}`, result.head);
     }
     if (work.issue !== undefined) {
       yield* step.try("Link the PR on the issue", { returns: Schema.Void }, issues.comment({ project: work.project, url: work.issue }, `omt opened a draft PR for this issue: ${pr}`));
@@ -1126,9 +1128,10 @@ export function senderOf(headers: HookRequest["headers"]): Sender | undefined {
 const LINEAR_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 const sameHex = (expected: string, given: string) => {
+  if (given.length !== expected.length || !/^[0-9a-f]+$/i.test(given)) return false;
   const a = Buffer.from(expected, "hex");
   const b = Buffer.from(given, "hex");
-  return /^[0-9a-f]+$/i.test(given) && a.length === b.length && timingSafeEqual(a, b);
+  return timingSafeEqual(a, b);
 };
 
 // GitHub sends "sha256=<hex HMAC of the body>" in X-Hub-Signature-256; Linear sends the bare hex HMAC in
@@ -1336,7 +1339,7 @@ const triageKey = (payload: typeof TriageInput.Type | HookRequest): string | und
 const triage = workflow(
   "omt-triage",
   {
-    version: 4,
+    version: 5,
     payload: Schema.Union([WebhookRequest, TriageInput]),
     returns: TriageResult,
     triggers: [webhook("github-issues"), webhook("linear")],
@@ -1564,7 +1567,7 @@ const removeCheckout = (dir: string) =>
 const prReview = workflow(
   "omt-pr-review",
   {
-    version: 4,
+    version: 5,
     payload: Schema.Union([WebhookRequest, PrReviewInput]),
     returns: Schema.Struct({ pr: Schema.String, head: Schema.String, report: Schema.String }),
     triggers: [webhook("github-prs")],

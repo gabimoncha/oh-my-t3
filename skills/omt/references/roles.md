@@ -22,7 +22,7 @@ Read-only roles run in `plan` interaction mode, and edit roles in `default`. Eve
 ## Commands
 
 - `omt roles` prints every role with its target, access, and mode. To show it to the user in T3, run `omt roles --html <temp>/roles.html`, then pass the printed path to `html_preview` and `html_render`. Do not restate the card.
-- `omt route <role> --json` prints one role's payload and fallbacks.
+- `omt route <role>` prints one role's payload and fallbacks.
 - `omt brief <role> ... --json` resolves the role and renders the brief in one step ([delegation.md](delegation.md#dispatching-a-child)).
 - `--capabilities <file>` checks the targets against a saved `orchestrator_capabilities` result.
 
