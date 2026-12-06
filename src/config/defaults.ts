@@ -10,6 +10,8 @@ export const RETIRED_WORKFLOW_GROUPS: readonly string[] = ["git"];
 // The ledger's parallel-limit check read maxParallel; T3 now tracks child tasks.
 export const RETIRED_LIMIT_KEYS: readonly string[] = ["maxTasksPerRun", "maxParallel"];
 export const RETIRED_ROLES: readonly string[] = ["verify", "quick", "deep", "plan", "grill", "guardrail"];
+// t3Workflow chose between T3 workflows and child tasks for the review and QA steps, which now run only as workflows.
+export const RETIRED_PROFILE_KEYS: readonly string[] = ["t3Workflow"];
 // A selection of a retired profile resolves to normal, which now runs the PR review steps.
 export const RETIRED_PROFILES: readonly string[] = ["pr-review"];
 

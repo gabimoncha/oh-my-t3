@@ -359,19 +359,13 @@ test("the install manifest keeps limits.maxParallel in its accepted defaults for
   assert.equal(snapshot.config.limits.maxParallel, 6);
 });
 
-test("a user install is refused for a temp or npx cliPath", async () => {
-  const f = makeFixture();
-  const before = snapshot(f.home);
+// npx oh-my-t3 install is how a one-shot user gets the T3 workflow file, so it must not be refused.
+test("a user install runs from a temp or npx cliPath", async () => {
   for (const cliPath of [join(tmpdir(), "omt-x", "cli.js"), "/home/u/.npm/_npx/abc/node_modules/oh-my-t3code/dist/cli.js"]) {
-    const { code, ctx } = await f.run(["install", "--yes"], { cliPath });
-    assert.equal(code, 1);
-    assert.match(ctx.err(), /refusing the user install: the omt CLI runs from (a temporary path|a one-shot npx cache)/);
-    assert.match(
-      ctx.err(),
-      /hint: install omt with one of: npm i -g oh-my-t3, pnpm add -g oh-my-t3, bun add -g oh-my-t3, mise use -g github:gabimoncha\/oh-my-t3; .*npx oh-my-t3 install --project/,
-    );
+    const f = makeFixture();
+    await f.runOk(["install", "--yes"], { cliPath });
+    assert.ok(existsSync(join(f.agents, "alpha", "SKILL.md")), cliPath);
   }
-  assert.deepEqual(snapshot(f.home), before);
 });
 
 // Root ignores directory permissions.

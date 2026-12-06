@@ -74,7 +74,13 @@ pnpm dlx oh-my-t3 install --project
 
 `omt3` remains a compatible package alias. Project shims from all three packages use the pinned `omt3` package. Outside a project that installed omt, `npx omt` downloads a different npm package named `omt`. Use `npx oh-my-t3` for a one-shot run.
 
-A one-shot run can install only into a project. A global install from a one-shot run is refused, because no `omt` command would stay for the skills.
+The review and QA steps run only as T3 workflows, and only a global install copies the workflow file into the T3 workflows folder. So run the global install once too:
+
+```sh
+npx oh-my-t3 install
+```
+
+A global install from a one-shot run leaves no `omt` command on `PATH`. The skills then use the `.omt3/bin/omt` shim of each project that ran `install --project`, and `omt doctor` prints a `WARN  path` line.
 
 ### Run the npm package with Bun only
 
@@ -271,7 +277,7 @@ Restart your agent sessions in T3 Code after the install. A running session does
 | `~/.config/oh-my-t3/config.jsonc` | Your config. |
 | `~/.config/oh-my-t3/install.json` | The manifest of what the install added. |
 | `~/.config/oh-my-t3/backups/` | Backups of anything that the install replaced or edited. |
-| `~/.t3/workflows/omt.ts` | The omt T3 workflows, only when the T3 home exists. `T3CODE_WORKFLOWS` or `T3CODE_HOME` moves it. T3 runs it only with T3 Workflows on. `omt-ulw` and `omt-code-review` also need the `t3Workflow` profile switch ([Run the review and QA steps as T3 workflows](workflows.md#run-the-review-and-qa-steps-as-t3-workflows)); `omt-climb` always runs as a workflow ([Climb to a target score](workflows.md#climb-to-a-target-score)). An install or update keeps the old file while a run of its workflows is unfinished. |
+| `~/.t3/workflows/omt.ts` | The omt T3 workflows, only when the T3 home exists. `T3CODE_WORKFLOWS` or `T3CODE_HOME` moves it. T3 runs it only with T3 Workflows on, and omt needs it: the review and QA steps of `omt-ulw`, the reviewers of `omt-code-review`, and `omt-climb` run only as these workflows ([Run the review and QA steps as T3 workflows](workflows.md#run-the-review-and-qa-steps-as-t3-workflows)). Only a global install writes it, also for a project install. An install or update keeps the old file while a run of its workflows is unfinished. |
 | `.omt3/` in a project | The project config, plans, and evidence files. |
 
 Each installed skill directory holds a `.omt-managed.json` marker. The install never overwrites a path that it does not manage, unless you pass `--force`. With `--force`, it moves the old path to the backups directory first.

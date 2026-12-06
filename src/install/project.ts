@@ -96,23 +96,22 @@ export function runnerCommand(runner: Runner, version: string): string {
 }
 
 // A project install from a one-shot cache returns the runner, and its shim calls that runner with the
-// pinned version. A user install from that cache, and any install from another temp path, would
-// record a CLI path that can disappear, so they are refused.
+// pinned version. A project install from another temp path would record a CLI path that can disappear,
+// so it is refused. A user install records no CLI path, so it runs from any path.
 export function assertInstallSource(
   cliPath: string,
   env: Record<string, string | undefined>,
   scope: "user" | "project",
   tempRoot: string = tmpdir(),
 ): Runner | undefined {
+  if (scope === "user") return undefined;
   const runner = oneShotRunner(cliPath, env, tempRoot);
-  if (runner !== undefined && scope === "project") return runner;
+  if (runner !== undefined) return runner;
   const temps = [tempRoot, realOrSelf(tempRoot)];
   const temporary = [cliPath, realOrSelf(cliPath)].some((path) => temps.some((temp) => isWithin(temp, path)));
-  if (runner === undefined && !temporary) return undefined;
-  const what = scope === "project" ? "--project" : "the user install";
-  const where = runner === undefined ? "a temporary path" : `a one-shot ${runner} cache`;
-  throw new OmtError("cli_path", `refusing ${what}: the omt CLI runs from ${where} (${cliPath})`, {
-    hint: `install omt with one of: ${INSTALL_CHANNELS.join(", ")}; then run omt install${scope === "project" ? " --project" : ""} again. Or run npx ${PACKAGE_NAME} install --project in the project`,
+  if (!temporary) return undefined;
+  throw new OmtError("cli_path", `refusing --project: the omt CLI runs from a temporary path (${cliPath})`, {
+    hint: `install omt with one of: ${INSTALL_CHANNELS.join(", ")}; then run omt install --project again. Or run npx ${PACKAGE_NAME} install --project in the project`,
   });
 }
 

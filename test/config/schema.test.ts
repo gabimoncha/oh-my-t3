@@ -2,7 +2,7 @@ import { test } from "bun:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { RETIRED_BUILD_KEYS, RETIRED_LIMIT_KEYS, RETIRED_PROFILES, RETIRED_REVIEW_KEYS, RETIRED_WORKFLOW_GROUPS } from "../../src/config/defaults.ts";
+import { RETIRED_BUILD_KEYS, RETIRED_LIMIT_KEYS, RETIRED_PROFILE_KEYS, RETIRED_PROFILES, RETIRED_REVIEW_KEYS, RETIRED_WORKFLOW_GROUPS } from "../../src/config/defaults.ts";
 import { CONFIG_SCHEMA } from "../../src/config/schema.ts";
 import {
   LIMIT_KEYS,
@@ -37,7 +37,8 @@ test("the schema allows exactly the keys that validateLayer allows", () => {
   assert.equal(s.properties.visuals.deprecated, true);
   assert.deepEqual(sorted(Object.keys(s.$defs.role.properties)), sorted(ROLE_KEYS));
   assert.deepEqual(sorted(Object.keys(s.$defs.candidate.properties)), sorted(CANDIDATE_KEYS));
-  assert.deepEqual(sorted(Object.keys(s.$defs.profile.properties)), sorted(PROFILE_KEYS));
+  assert.deepEqual(sorted(Object.keys(s.$defs.profile.properties)), sorted([...PROFILE_KEYS, ...RETIRED_PROFILE_KEYS]));
+  assert.equal((s.$defs.profile.properties as Record<string, { deprecated?: boolean }>).t3Workflow?.deprecated, true);
   assert.deepEqual(sorted(Object.keys(s.$defs.model.properties)), sorted(MODEL_KEYS));
   assert.deepEqual(sorted(Object.keys(s.properties.profiles.properties)), sorted([...PRESET_PROFILE_NAMES, ...RETIRED_PROFILES]));
   assert.deepEqual(sorted(Object.keys(s.$defs.workflow.properties)), sorted([...Object.keys(WORKFLOW_RULES), ...RETIRED_WORKFLOW_GROUPS]));

@@ -13,23 +13,21 @@ import { OmtError } from "../../src/util/errors.ts";
 import { hashDir } from "../../src/util/fs.ts";
 import { tempDir } from "../helpers.ts";
 
-test("assertInstallSource refuses temp paths, and one-shot caches except for a project install", () => {
-  const user = (cliPath: string, tempRoot = "/tmpx") => () => assertInstallSource(cliPath, {}, "user", tempRoot);
+// A user install records no CLI path, so only a project install, whose shim names the CLI, checks the source.
+test("assertInstallSource refuses a project install from a temp path, and allows every user install", () => {
+  const user = (cliPath: string, tempRoot = "/tmpx") => assertInstallSource(cliPath, {}, "user", tempRoot);
   const project = (cliPath: string, tempRoot = "/tmpx") => assertInstallSource(cliPath, {}, "project", tempRoot);
-  assert.throws(user(join(tmpdir(), "x", "cli.js"), tmpdir()), OmtError);
   assert.throws(() => project(join(tmpdir(), "x", "cli.js"), tmpdir()), OmtError);
-  assert.throws(user("/opt/t/cli.js", "/opt/t"), OmtError);
+  assert.throws(() => project("/opt/t/cli.js", "/opt/t"), OmtError);
   const npx = "/u/.npm/_npx/1/node_modules/oh-my-t3code/dist/cli.js";
-  assert.throws(user(npx), OmtError);
   assert.equal(project(npx), "npx");
   const dlx = "/Users/u/Library/Caches/pnpm/dlx/abc123/198f-1a2b/node_modules/oh-my-t3code/src/cli.ts";
-  assert.throws(user(dlx), OmtError);
   assert.equal(project(dlx), "pnpm");
-  assert.throws(user("/home/u/.cache/pnpm/dlx/x/node_modules/oh-my-t3code/cli.js"), OmtError);
   assert.equal(project("/tmpx/bunx-501-omt3@0.1.0/node_modules/omt3/dist/cli.js"), "bunx");
-  assert.doesNotThrow(user("/home/u/.local/share/pnpm/global/5/node_modules/oh-my-t3code/cli.js"));
-  assert.doesNotThrow(user("/usr/local/lib/node_modules/oh-my-t3code/dist/cli.js"));
-  assert.doesNotThrow(user("/opt/tmpx-other/cli.js", "/opt/tmpx"));
+  assert.equal(project("/usr/local/lib/node_modules/oh-my-t3code/dist/cli.js"), undefined);
+  for (const cliPath of [join(tmpdir(), "x", "cli.js"), npx, dlx, "/home/u/.cache/pnpm/dlx/x/node_modules/oh-my-t3code/cli.js"]) {
+    assert.equal(user(cliPath, tmpdir()), undefined, cliPath);
+  }
 });
 
 test("withoutHook removes only the omt entry and keeps unrelated entries", () => {

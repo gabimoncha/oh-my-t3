@@ -34,8 +34,12 @@ test("definedWorkflows reads the workflow names of a file", () => {
   assert.deepEqual(definedWorkflows(`${V1}workflow("omt-code-review", {});\n`), ["omt-ulw", "omt-code-review"]);
 });
 
-test("a user install writes the workflow file, records it, and doctor reports whether T3 runs it", async () => {
+test("a user install writes the workflow file, records it, and doctor fails until T3 runs it", async () => {
   const f = fixture();
+  const missing = (await doctor(f, [], { env: { HOME: f.home, OMT_T3: fakeT3([]) } })).get("workflows");
+  assert.equal(missing.status, "FAIL");
+  assert.match(missing.message, /^missing: omt\.ts in .*; run omt install\. T3 Workflows is on$/);
+
   const { ctx } = await f.runOk(["install", "--yes"]);
   assert.match(ctx.out(), /^T3 workflows \(.*\/\.t3\/workflows\):\n {2}create {3}omt\.ts$/m);
   assert.equal(readFileSync(f.file, "utf8"), V1);
@@ -44,9 +48,14 @@ test("a user install writes the workflow file, records it, and doctor reports wh
   const on = (await doctor(f, [], { env: { HOME: f.home, OMT_T3: fakeT3([]) } })).get("workflows");
   assert.equal(on.status, "PASS");
   assert.match(on.message, /omt\.ts installed in .*; T3 Workflows is on$/);
+  const project = (await doctor(f, ["--project"], { env: { HOME: f.home, OMT_T3: fakeT3([]) } })).get("workflows");
+  assert.equal(project.status, "PASS", "a project doctor reads the user manifest, because only a user install writes the file");
   const off = (await doctor(f, [], { env: { HOME: f.home, OMT_T3: fakeT3("off") } })).get("workflows");
-  assert.equal(off.status, "INFO");
-  assert.match(off.message, /T3 Workflows is off, and omt-climb needs it; turn it on in T3 Settings → Labs → Workflows/);
+  assert.equal(off.status, "FAIL");
+  assert.match(off.message, /T3 Workflows is off, and omt needs it; turn it on in T3 Settings → Labs → Workflows$/);
+  const unknown = (await doctor(f, [], { env: { HOME: f.home, OMT_T3: join(f.root, "no-t3") } })).get("workflows");
+  assert.equal(unknown.status, "WARN");
+  assert.match(unknown.message, /; omt needs T3 Workflows$/);
 });
 
 test("omt update replaces the file only when no run of its workflows is unfinished", async () => {

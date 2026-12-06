@@ -25,9 +25,9 @@ Install the bundled skills into ~/.agents/skills and link them into the
 selected agent skill roots. Shows the plan first, then asks to apply it.
 With --project, install into the current project instead: skills in
 .agents/skills, links in .claude/skills, and the CLI shim .omt3/bin/omt,
-all hidden from git. When omt runs from npx, pnpm dlx, or bunx, a user
-install is refused. Use --project, and the shim calls that runner.
---project also prints the T3 worktree setup state of the current checkout
+all hidden from git. When omt runs from npx, pnpm dlx, or bunx, the
+project shim calls that runner. A user install also writes the omt T3
+workflow file, which every scope needs. --project also prints the T3 worktree setup state of the current checkout
 (omt worktree check). It removes what retired features left, as omt update
 does.
 
