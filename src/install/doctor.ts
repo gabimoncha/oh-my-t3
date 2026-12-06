@@ -282,7 +282,7 @@ async function checkWorkflows(ctx: CliContext, scope: InstallScope, loaded: Scop
     }
   }
   const plan = await planWorkflows(ctx, recorded);
-  if (plan.skipped !== undefined) return check("workflows", "WARN", `not installed: ${plan.skipped}; omt needs T3 Workflows`);
+  if (plan.skipped !== undefined) return check("workflows", plan.blocked === true ? "FAIL" : "WARN", `not installed: ${plan.skipped}; omt needs T3 Workflows`);
   if (plan.steps.length === 0) return check("workflows", "INFO", "the omt CLI has no bundled workflow files");
   const groups: Record<string, string[]> = { missing: [], outdated: [], modified: [], unmanaged: [] };
   for (const step of plan.steps) {

@@ -100,6 +100,8 @@ interface BriefArgs {
   scope?: readonly string[];
   verify?: readonly string[];
   against?: string;
+  strict?: boolean; // with against: fail instead of falling back to the author's family; default true
+  profile?: string;
 }
 
 // Saves the brief under the hash of its text in the project's evidence folder, so that the step's value on
@@ -142,7 +144,11 @@ const route = (omt: readonly string[], cwd: string, plan: string, args: BriefArg
       }
       for (const path of args.scope ?? []) flags.push("--scope", path);
       for (const command of args.verify ?? []) flags.push("--verify", command);
-      if (args.against !== undefined && args.against !== "") flags.push("--against", args.against, "--strict");
+      if (args.against !== undefined && args.against !== "") {
+        flags.push("--against", args.against);
+        if (args.strict !== false) flags.push("--strict");
+      }
+      if (args.profile !== undefined && args.profile !== "") flags.push("--profile", args.profile);
       const [command, ...prefix] = omt;
       const out = JSON.parse(yield* exec(command ?? "omt", [...prefix, ...flags], cwd)) as {
         delegateTask: { task: string; title: string; target: Target; interactionMode: string };
@@ -377,8 +383,11 @@ const UlwResult = Schema.Struct({
   head: Schema.String,
   review: Schema.NullOr(Reviewed),
   fixes: Schema.Array(Schema.String),
-  qa: Schema.NullOr(Qa),
+  qa: Schema.NullOr(Qa), // the last QA run
   qaRuns: Schema.Number,
+  // Every QA run with the commit it tested. A re-run tests only the failed checks, so the evidence of the
+  // checks that passed earlier is only here.
+  qaHistory: Schema.Array(Schema.Struct({ run: Schema.Number, head: Schema.String, qa: Qa })),
 });
 
 const ulwOnEnd = (input: typeof UlwInput.Type, end: { id: string; outcome: string; reason?: string }) =>
@@ -454,6 +463,7 @@ workflow(
 
     let qa: typeof Qa.Type | null = null;
     let qaRuns = 0;
+    const qaHistory: (typeof UlwResult.Type)["qaHistory"][number][] = [];
     if (review?.verdict !== "BLOCK") {
       let checks: readonly string[] = input.checks;
       // One QA run, then at most 2 re-runs of the failed checks, each after a fix.
@@ -471,6 +481,7 @@ workflow(
         if (tested.outcome === "failed") return yield* stop(`the qa agent failed: ${tested.reason}`);
         qa = tested.value;
         qaRuns = round;
+        qaHistory.push({ run: round, head, qa });
         if (qa.verdict === "VERIFIED" || round === 3) break;
         const failed = qa.checks.filter((check) => check.exit !== 0).map((check) => check.command);
         checks = failed.length > 0 ? failed : checks;
@@ -508,7 +519,7 @@ workflow(
     }
 
     const outcome = review?.verdict === "BLOCK" ? "blocked" : qa?.verdict === "VERIFIED" ? "verified" : "checks-failed";
-    const result: typeof UlwResult.Type = { outcome, head, review, fixes, qa, qaRuns };
+    const result: typeof UlwResult.Type = { outcome, head, review, fixes, qa, qaRuns, qaHistory };
     // A failed wake stays in the run's journal; the run still returns its result.
     yield* step.try(
       WAKE,
@@ -536,6 +547,7 @@ const Group = Schema.Struct({
   role: Schema.Literals(["review", "oracle"]),
   task: Schema.String, // the group's diff command, paths, and intent
   against: Schema.String, // the author's driver for --against, or ""
+  strict: Schema.optional(Schema.Boolean), // true for a review.families: both split; else the same family may review
 });
 
 const ReviewInput = Schema.Struct({
@@ -547,6 +559,7 @@ const ReviewInput = Schema.Struct({
   groups: Schema.Array(Group),
   oracle: Schema.NullOr(Schema.String), // the oracle's --against family, or null for no oracle pass
   pr: Schema.optional(Schema.String), // the web address of the PR under review
+  profile: Schema.optional(Schema.String), // the run's --profile, because a review plan has no plan file to name it
   thread: Schema.String,
   omt: Omt,
 });
@@ -599,6 +612,8 @@ workflow(
             task: reportOnly(input, group.task),
             context: input.intent,
             against: group.against,
+            strict: group.strict === true,
+            profile: input.profile,
           }),
         );
         if (routed.outcome === "failed") return yield* stop(`no ${group.role} target for ${group.unit}: ${routed.reason}`);
@@ -636,6 +651,8 @@ workflow(
           ),
           context: input.intent,
           against: input.oracle,
+          strict: false,
+          profile: input.profile,
         }),
       );
       if (routed.outcome === "failed") return yield* stop(`no oracle target: ${routed.reason}`);

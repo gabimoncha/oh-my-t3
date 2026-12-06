@@ -46,7 +46,7 @@ Done when: each changed file outside `docs/design/` is in exactly one group.
 
 ### 3. Start the review run
 
-Start the T3 workflow `omt-code-review` by [t3-workflows.md](../omt/references/t3-workflows.md#omt-code-review-input). It runs the reviewers of each group in parallel, then the oracle of step 5. Each group's `task` holds the group's diff command and its paths. Round 1 sets no `against`, because the author is unknown. For a PR, set `pr` to the PR URL.
+Start the T3 workflow `omt-code-review` by [t3-workflows.md](../omt/references/t3-workflows.md#omt-code-review-input). It runs the reviewers of each group in parallel, then the oracle of step 5. Each group's `task` holds the group's diff command and its paths. Round 1 sets `against` only for `review.families: both`, by step 2, because the author is unknown. For a PR, set `pr` to the PR URL. Set `profile` to the run's `--profile`.
 
 A round after fixes has 1 `review` group over all fixes of the round, with `"unit": "FIX"`, `"against": "<your family>"`, and no oracle. Its task gives each finding, its fix, and `git diff HEAD -- <fix paths>`. From round 2, `intent` also holds the earlier findings and your responses.
 
@@ -60,7 +60,7 @@ Done when: one list exists, sorted by severity.
 
 ### 5. Oracle pass
 
-In the large shape with `review.oracle: on`, the run of step 3 runs the oracle after the reviewers. Set the input's `oracle` to the family that ran most reviews of the round, or to `<your family>` on a tie. The oracle gets the reviewers' findings and the whole diff without `docs/design/`. It confirms or refutes each finding, with evidence, and reports misses.
+In the large shape with `review.oracle: on`, the run of step 3 runs the oracle after the reviewers. Set the input's `oracle` to the family that ran most reviews of the round, or to `<your family>` on a tie. It falls back to the same family when needed. The oracle gets the reviewers' findings and the whole diff without `docs/design/`. It confirms or refutes each finding, with evidence, and reports misses.
 
 Done when: the oracle's verdict in `result.oracle` is merged, or the step is skipped.
 

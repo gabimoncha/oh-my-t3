@@ -34,9 +34,10 @@ for (const { file, rule, pattern } of RULES) {
 
 // The review and QA steps run only as T3 workflows, so workflows/omt.ts owns these rules.
 const WORKFLOW_RULES: { rule: string; pattern: RegExp }[] = [
-  { rule: "code reviewers run in plan mode", pattern: /interactionMode: "plan"/ },
+  { rule: "the group reviewers run in plan mode", pattern: /runRouted\(`Review the change \(\$\{who\}\)`, routed\.value, \{[^}]*interactionMode: "plan"/ },
+  { rule: "the oracle check runs in plan mode", pattern: /runRouted\("Check the findings \(the oracle\)", routed\.value, \{[^}]*interactionMode: "plan"/ },
   { rule: "code reviewers report only", pattern: /Report every finding with its fix\. Change no files\./ },
-  { rule: "a cross-family review passes --strict", pattern: /"--against", args\.against, "--strict"/ },
+  { rule: "a cross-family review is strict unless the caller opts out", pattern: /if \(args\.strict !== false\) flags\.push\("--strict"\);/ },
 ];
 
 for (const { rule, pattern } of WORKFLOW_RULES) {
@@ -44,3 +45,10 @@ for (const { rule, pattern } of WORKFLOW_RULES) {
     assert.match(readFileSync(join(PACKAGE_ROOT, "workflows", "omt.ts"), "utf8"), pattern);
   });
 }
+
+test("workflow safety rule: the omt-ulw reviewer keeps --strict", () => {
+  const text = readFileSync(join(PACKAGE_ROOT, "workflows", "omt.ts"), "utf8");
+  const ulw = text.slice(text.indexOf('"omt-ulw",'), text.indexOf("// ---------- omt-code-review"));
+  assert.match(ulw, /against: input\.family,/);
+  assert.doesNotMatch(ulw, /strict: false/);
+});

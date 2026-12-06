@@ -26,6 +26,7 @@ export interface WorkflowStep {
 export interface WorkflowPlan {
   dir: string;
   skipped?: string; // why the install writes no workflow file
+  blocked?: boolean; // the skip needs a fix from the user, not only a first start of T3 Code
   steps: WorkflowStep[];
 }
 
@@ -112,6 +113,7 @@ export async function planWorkflows(ctx: CliContext, recorded: ManifestFile[] | 
   }
   if ((await lstatIfExists(dir))?.isFile() === true) {
     plan.skipped = `T3CODE_WORKFLOWS names the file ${dir}, not a folder`;
+    plan.blocked = true;
     return plan;
   }
   let state: WorkflowsState | undefined;

@@ -120,7 +120,7 @@ Done when: the run started and your turn ended, or the owner has the one line of
 
 ### 9. Merge the run and judge the findings
 
-When the run's message comes, read `run.result` with `t3 workflow show <id> --json`. When `result.head` differs from your `HEAD`, run `git merge --ff-only <result.head>`, or `git merge <result.head>` when that fails. Read the fix diff, `git diff <head of the run's input>..<result.head>`. Undo a fix that you disprove, and say why in the `context` of the next run.
+When the run's message comes, read `run.result` as [Start a run](../omt/references/t3-workflows.md#start-a-run) says. When `result.head` differs from your `HEAD`, run `git merge --ff-only <result.head>`, or `git merge <result.head>` when that fails. Read the fix diff, `git diff <head of the run's input>..<result.head>`. Undo a fix that you disprove, and say why in the `context` of the next run.
 
 Keep a finding of `result.review.findings` that breaks a done condition, a plan requirement, or correctness for inputs that the plan covers. Drop a style preference, a state that the plan rules out, and a missing test that the plan does not name. Never drop a finding because it is rare. Record each dropped finding with its reason under `Log` and in the `context` of the next run.
 
@@ -135,7 +135,7 @@ Done when: every kept finding is fixed or is with the owner, and you read every 
 
 ### 10. Read the QA result
 
-Read the `checks` of `result.qa`: only the exit code of each check and the last lines of each failed log. With `verified`, mark each `D` and `F` item done after its command passed in the QA run.
+Read the `checks` of each QA run in `result.qaHistory`, because a re-run tests only the failed checks: only the exit code of each check and the last lines of each failed log. With `verified`, mark each `D` and `F` item done after its command passed in a QA run, and name that run's `head` in the report.
 
 Done when: the outcome of the last run is `verified`, or step 11 has the failures.
 

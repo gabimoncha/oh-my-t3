@@ -154,7 +154,7 @@ export function InstallSteps() {
           <span className="step-no">3</span> Turn on T3 Workflows
         </h3>
         <p className="step-note">
-          In T3 Settings → Labs → Workflows. omt runs its review and QA steps there.
+          In T3 Settings → Labs → Workflows. If you ran step 2 before you first opened T3 Code, run it again.
         </p>
       </li>
     </ol>

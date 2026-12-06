@@ -70,7 +70,7 @@ omt keeps only what T3 workflows lack: the role routing with its fallbacks and t
 
 The workflow keeps omt's rules. A step runs `omt brief --workflow --json`, so the role briefs, the routing, and the cross-family rule stay in the CLI, and `agent.try` walks the fallbacks. Agents return typed results instead of result blocks. The edit agents work in worktrees from the committed build, because a workflow agent cannot share the main thread's checkout: the reviewer commits its fixes on its worktree branch, QA tests that commit, and the main thread merges it with a fast-forward. Report-only reviewers stay in plan mode and read the main thread's checkout with `git -C`, so a review of uncommitted changes needs no commit.
 
-T3 does not wake the thread that started a run, so each run ends with a step that sends the result to that thread with `t3 thread send`, and `onEnd` sends a message when a run stops or is cancelled. A workflow cannot open a PR, so the main thread opens it after the message. When T3 Workflows is off, or `t3 workflow start` fails, the skill prints one line and runs the steps in the thread.
+T3 does not wake the thread that started a run, so each run ends with a step that sends the result to that thread with `t3 thread send`, and `onEnd` sends a message when a run stops or is cancelled. A workflow cannot open a PR, so the main thread opens it after the message. When T3 Workflows is off, or `t3 workflow start` fails, the skill prints one line that says how to turn on Workflows, and stops.
 
 ### A climb runs only as a T3 workflow
 

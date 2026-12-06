@@ -17,7 +17,7 @@ Done when: the command printed JSON and the variable is set, or the owner has th
 3. When step 2 fails, print the one line above and stop. When the error names no workflow `omt-<name>`, add that only `omt install` (a user install) copies the workflow file.
 4. Tell the owner the run id. End your turn.
 
-The run's last step sends this thread a message, `omt-<name> workflow run <id> ...`, also when it stops or is cancelled. Then read `run.result` with `t3 workflow show <id> --json`. For a stopped or cancelled run, give the owner the reason, and ask whether to start a new run. A paused run sends nothing. After a context reset, find the runs with `t3 workflow list --tag <ulw | code-review | climb>`.
+The run's last step sends this thread a message, `omt-<name> workflow run <id> ...`, also when it stops or is cancelled. It can come before T3 saves the result: read `t3 workflow show <id> --json` every few seconds until the run is `completed` with a `result`, or `stopped`, `cancelled`, or `skipped`. After 5 minutes, report it late. For a stopped or cancelled run, give the owner the reason, and ask whether to start a new run. A paused run sends nothing. After a context reset, find the runs with `t3 workflow list --tag <ulw | code-review | climb>`.
 
 Done when: the run started and your turn ended, or the owner has the one line.
 
@@ -45,7 +45,7 @@ Before the run, commit the build with `omt git commit -m "<message>" --plan <slu
 
 QA holds the one place of the server-wide pool `omt-qa`, so one QA agent runs at a time on this machine. The workflow opens no PR. From round 2, add each earlier finding with your response to the end of `context`.
 
-`result` holds `outcome` (`verified`, `checks-failed`, or `blocked`), `head`, `review` (the verdict, `findings`, and `fixes`), `fixes`, `qa` (the verdict and `checks`), and `qaRuns`. When the message comes, go to `omt-ulw` step 9.
+`result` holds `outcome` (`verified`, `checks-failed`, or `blocked`), `head`, `review` (the verdict, `findings`, and `fixes`), `fixes`, `qa` (the last run), `qaRuns`, and `qaHistory` (every run with its commit). When the message comes, go to `omt-ulw` step 9.
 
 ## omt-code-review input
 
@@ -61,6 +61,7 @@ Start it after step 2. Key: `omt-code-review/<slug>/r<round>`.
   "groups": [{ "unit": "G1", "role": "review", "task": "<diff command, paths, intent>", "against": "" }],
   "oracle": "<your driver, or null>",
   "pr": "<the PR URL, or empty>",
+  "profile": "<the run's --profile, or empty>",
   "thread": "<$T3CODE_THREAD_ID>",
   "omt": ["<omt, or the omt paths --shim path when that file exists>"]
 }
@@ -68,7 +69,7 @@ Start it after step 2. Key: `omt-code-review/<slug>/r<round>`.
 
 - The small shape is one group with `"unit": "oracle"` and `"role": "oracle"` when `review.oracle` is `on`. Then `oracle` is `null`.
 - The large shape has one `review` group per file group, and `oracle` is your driver when `review.oracle` is `on`.
-- With `review.families: both`, set each group's `against` and `unit` as step 2 says.
+- With `review.families: both`, set each group's `against` and `unit` as step 2 says, and `"strict": true`.
 - From round 2, add the earlier findings and your responses to `intent`.
 - `pr` makes the PR the run's subject. Without it, the subject is this thread.
 - Reviewers run in plan mode and read the change with `git -C <checkout>`, so uncommitted changes count. You run the fix loop of step 6 in this thread.
@@ -111,4 +112,4 @@ Start it after `omt-climb` step 2. Key: `omt-climb/<slug>/<head>/<UTC time of th
 - One agent thread of the `change` role makes every change from the judges' findings and commits it in its own worktree. It fixes a failed gate at most twice per round; then the run stops.
 - At a plateau or round limit, the run asks the owner to `stop`, `raise limit`, or `change approach`. The last two allow 5 more rounds or more and restart the plateau window. The owner's optional reason goes to the change agent. The question has the kind `climb`, so `t3 workflow questions --kind climb` lists the open ones.
 
-The wake message can come before T3 saves the result, so `omt-climb` step 4 reads `t3 workflow show <id> --json` again every few seconds, for at most 5 minutes, until the run is `completed` with a result or is `stopped`, `cancelled`, or `skipped`. `result` holds `outcome` (`met`, `plateau`, or `limit`), `round`, `reason`, `head`, the Markdown `table`, `scores`, `changes`, and `declined`.
+`result` holds `outcome` (`met`, `plateau`, or `limit`), `round`, `reason`, `head`, the Markdown `table`, `scores`, `changes`, and `declined`.

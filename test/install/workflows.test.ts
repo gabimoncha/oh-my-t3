@@ -58,6 +58,15 @@ test("a user install writes the workflow file, records it, and doctor fails unti
   assert.match(unknown.message, /; omt needs T3 Workflows$/);
 });
 
+test("doctor fails when T3CODE_WORKFLOWS names a file, because no install can write the workflow file", async () => {
+  const f = fixture();
+  const file = join(f.root, "workflows-file");
+  writeFile(file, "");
+  const blocked = (await doctor(f, [], { env: { HOME: f.home, T3CODE_WORKFLOWS: file, OMT_T3: fakeT3([]) } })).get("workflows");
+  assert.equal(blocked.status, "FAIL");
+  assert.match(blocked.message, /^not installed: T3CODE_WORKFLOWS names the file .*, not a folder; omt needs T3 Workflows$/);
+});
+
 test("omt update replaces the file only when no run of its workflows is unfinished", async () => {
   const f = fixture();
   await f.runOk(["install", "--yes"]);
