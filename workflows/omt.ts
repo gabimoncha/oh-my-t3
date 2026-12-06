@@ -883,8 +883,6 @@ const Fix = Schema.Struct({
   checks: Schema.Array(Schema.String), // the commands that prove the fix, run from the worktree root
 });
 
-const Opened = Schema.Struct({ url: Schema.String });
-
 const FixResult = Schema.Struct({
   outcome: Schema.Literals(["opened", "handed-back"]),
   reason: Schema.String,
@@ -903,14 +901,6 @@ const issueFixTask = (told: typeof Told.Type, repro: typeof ReproResult.Type | u
     "Otherwise make the smallest change, run the checks that prove it, and commit. Do not push and do not open a PR.",
     "Return the tier, the reason, `git rev-parse HEAD` as head, `git rev-parse --show-toplevel` as worktree, the changed paths as scope, and the commands that prove the change as checks.",
     quoted(told),
-  ].join("\n\n");
-
-const prTask = (told: typeof Told.Type, branch: string, body: string) =>
-  [
-    `New task in this thread, which replaces the git rule of your brief: open a draft pull request for the pushed branch \`${branch}\` with the T3 tool pull_request_create, with head \`${branch}\` and draft true. Push nothing and change no files.`,
-    `Title: a Conventional Commit subject for the change, such as \`fix: <what it fixes>\`, about ${told.title.slice(0, 80)}.`,
-    `Body, exactly:\n\n${body}`,
-    "Return the PR's web address as url. When the tool refuses, return its error as url.",
   ].join("\n\n");
 
 // Changed lines between two commits, from git diff --shortstat.
@@ -959,7 +949,6 @@ const fix = workflow(
 
     // The worker: the reproduce agent's thread when there is one, else a routed execute agent.
     let driver = work.repro?.driver ?? "";
-    let worker: { threadId: string };
     let made: typeof Fix.Type;
     if (work.repro !== undefined) {
       const continued = yield* agent.try("Fix the bug", {
@@ -969,7 +958,6 @@ const fix = workflow(
         timeout: "2 hours",
       });
       if (continued.outcome === "failed") return yield* handBack(`the fix agent failed: ${continued.reason}`, work.repro.head);
-      worker = continued.thread;
       made = continued.value;
     } else {
       const routed = yield* step.try(
@@ -985,7 +973,6 @@ const fix = workflow(
         timeout: "2 hours",
       });
       if (done.outcome === "failed") return yield* handBack(`the fix agent failed: ${done.reason}`, "");
-      worker = done.thread;
       made = done.value;
       driver = done.model.instanceId;
       yield* step("Name the branch", { returns: Schema.String }, exec("git", ["switch", "-c", branch], made.worktree).pipe(Effect.as(branch)));
@@ -1058,11 +1045,27 @@ const fix = workflow(
       `QA: ${result.qa?.verdict ?? "not run"}\n${(result.qa?.checks ?? []).map((check) => `- \`${check.command}\` exit ${check.exit}`).join("\n")}`,
       `Made by the omt-fix workflow, run ${run.id}.`,
     ].filter((part) => part !== "").join("\n\n");
-    const opened = yield* agent.try("Open the draft PR", { thread: worker, brief: prTask(told, branch, body), returns: Opened, timeout: "20 minutes" });
-    if (opened.outcome === "failed" || !/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/[1-9]\d*$/.test(opened.value.url)) {
-      return yield* handBack(`the branch is pushed, but the draft PR did not open: ${opened.outcome === "failed" ? opened.reason : opened.value.url}`, result.head);
+    // The workflow opens the PR itself, with no agent turn: gh pr create with --head pushes nothing, so the
+    // PR can hold only the commit that was pushed and checked above.
+    const notes = mkdtempSync(join(tmpdir(), "omt-pr-"));
+    const opened = yield* step.try(
+      "Open the draft PR",
+      { returns: Schema.String },
+      Effect.gen(function* () {
+        writeFileSync(join(notes, "body.md"), body);
+        const kind = work.repro === undefined ? "feat" : "fix";
+        const out = yield* exec(
+          "gh",
+          ["pr", "create", "--draft", "--head", branch, "--base", base.replace(/^origin\//, ""), "--title", `${kind}: ${told.title.slice(0, 72)}`, "--body-file", join(notes, "body.md")],
+          dir,
+        );
+        return out.trim().split("\n").pop() ?? "";
+      }).pipe(Effect.ensuring(Effect.sync(() => rmSync(notes, { recursive: true, force: true })))),
+    );
+    if (opened.outcome === "failed" || !/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/[1-9]\d*$/.test(opened.value)) {
+      return yield* handBack(`the branch is pushed, but the draft PR did not open: ${opened.outcome === "failed" ? opened.reason : opened.value}`, result.head);
     }
-    // Look up the pushed branch independently before acting on the URL the worker returned.
+    // Look up the pushed branch independently before acting on the URL that gh printed.
     const published = yield* step.try(
       "Check the draft PR",
       { returns: Schema.Struct({ url: Schema.String, state: Schema.String, isDraft: Schema.Boolean, isCrossRepository: Schema.Boolean, headRefOid: Schema.String, headRefName: Schema.String }) },
@@ -1071,8 +1074,8 @@ const fix = workflow(
     if (published.outcome === "failed") return yield* handBack(`check the pushed branch manually: ${published.reason}`, result.head);
     const live = published.value;
     const pr = live.url;
-    if (pr !== opened.value.url || live.isCrossRepository || live.headRefName !== branch || live.state !== "OPEN") {
-      return yield* handBack("the worker did not return an open PR from the pushed branch; check the branch manually", result.head);
+    if (pr !== opened.value || live.isCrossRepository || live.headRefName !== branch || live.state !== "OPEN") {
+      return yield* handBack("gh did not open a PR from the pushed branch; check the branch manually", result.head);
     }
     if (!live.isDraft || live.headRefOid !== result.head) {
       const closed = yield* step.try("Close the unapproved PR", { returns: Schema.Void }, pullRequests.act({ project: work.project, url: pr }, "close"));
