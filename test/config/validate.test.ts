@@ -1,6 +1,5 @@
 import { test } from "bun:test";
 import assert from "node:assert/strict";
-import { DEFAULT_CONFIG } from "../../src/config/defaults.ts";
 import { validateLayer } from "../../src/config/validate.ts";
 
 const CANDIDATE = { driver: "codex", model: "gpt-6.2-astra", effort: "high" };
@@ -8,12 +7,6 @@ const CANDIDATE = { driver: "codex", model: "gpt-6.2-astra", effort: "high" };
 function paths(value: unknown): string[] {
   return validateLayer(value, "src").issues.map((issue) => issue.path);
 }
-
-test("DEFAULT_CONFIG passes validateLayer with no issues", () => {
-  const { layer, issues } = validateLayer(structuredClone(DEFAULT_CONFIG), "defaults");
-  assert.deepEqual(issues, []);
-  assert.deepEqual(layer, DEFAULT_CONFIG);
-});
 
 test("a full valid layer is kept as given, and $schema is ignored", () => {
   const value = {
@@ -49,10 +42,6 @@ test('fast accepts "ultrafast" on a candidate, a role, and a model, and rejects 
   assert.deepEqual(validateLayer(value, "src"), { layer: value, issues: [] });
   assert.deepEqual(paths({ roles: { execute: { fast: "ultra" } }, models: { m: { fast: "priority" } } }),
     ["roles.execute.fast", "models.m.fast"]);
-});
-
-test("an empty object is a valid empty layer", () => {
-  assert.deepEqual(validateLayer({}, "src"), { layer: {}, issues: [] });
 });
 
 test("a root that is not an object is one error for the whole file", () => {

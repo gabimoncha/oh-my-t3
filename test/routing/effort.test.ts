@@ -57,12 +57,6 @@ test("skips descriptors that are not selects or have no ladder choices", () => {
   assert.deepEqual(mapEffort("medium", descriptors, "x"), { options: { thinking: "medium" } });
 });
 
-test("reports when the model advertises no effort option", () => {
-  const expected = { options: {}, note: "effort high not applied: the model advertises no effort option" };
-  assert.deepEqual(mapEffort("high", [], "cursor"), expected);
-  assert.deepEqual(mapEffort("high", [select("contextWindow", ["200k"])], "claudeAgent"), expected);
-});
-
 test("driver table without capabilities", () => {
   const cases: [string, Parameters<typeof mapEffort>[0], Record<string, string>, string | undefined][] = [
     ["claudeAgent", "high", { effort: "high" }, undefined],

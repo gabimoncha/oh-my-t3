@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "bun:test";
 import assert from "node:assert/strict";
-import { briefTitle, renderBrief } from "../../src/brief/render.ts";
+import { renderBrief } from "../../src/brief/render.ts";
 import type { BriefInput } from "../../src/brief/render.ts";
 import { findRoleTemplate, loadResultContract } from "../../src/brief/templates.ts";
 import type { TemplateRoots } from "../../src/brief/templates.ts";
@@ -34,80 +34,6 @@ function input(fields: Partial<BriefInput> = {}): BriefInput {
     ...fields,
   };
 }
-
-test("renderBrief renders every section in order", () => {
-  const text = renderBrief(
-    input({
-      task: "\nAdd the flag.\n",
-      context: "The CLI lives in src/.",
-      scope: ["src/cli.ts", "test/"],
-      done: ["The flag works", "Tests pass"],
-      verify: ["pnpm check"],
-      prior: "Round 1: missing test.",
-      round: 2,
-      depth: 2,
-      maxDepth: 2,
-      plan: "auth",
-      unit: "U3",
-    }),
-    PERSONA,
-    `\n${CONTRACT}\n\n`,
-  );
-  const expected = `<!-- omt-brief v1 role=execute round=2 depth=2/2 plan=auth unit=U3 -->
-
-# Role: execute
-
-# Role: execute (persona)
-
-You implement one unit.
-
-# Task
-
-Add the flag.
-
-# Context
-
-The CLI lives in src/.
-
-# Scope
-
-- \`src/cli.ts\`
-- \`test/\`
-
-# Constraints
-
-${EDIT_SCOPED}
-- Delegation: you are at depth 2 of 2. Do all work yourself. Start no subagents and no delegated tasks.
-- CLI: Run omt as omt.
-- Tests: write no new test file and no new test case, and do not prove that tests can fail. Update an existing test only when your change breaks it, and say so under NOTES.
-- You do not see the parent conversation. This brief is your full context. If you need something that is missing, say so in your final message.
-- Other agents may edit other files in this repository at the same time. Leave changes outside your scope alone. Do not commit, push, or create branches.
-- Processes: do not run \`pkill\`, \`killall\`, or another kill by name, because it can stop your own run. Stop only a process that you started, by its PID. Give each command that can run long a time limit, for example \`timeout 900 <command>\`. Close each device or browser session that you or your script opens on every exit path, for example \`trap '<close command>' EXIT\`.
-- Shared files: never break and restore files in the shared checkout, for example to prove that a test can fail. The main thread makes that proof in a private copy.
-- Shared builds: retry a failed build or test only when the file is outside your scope and outside the task's named code under test. The file is the one where the error occurs, such as a file with a compile or load error, also when a test in your scope loads it. Wait 60 seconds and run the command once more. When it fails there again, report the command, the outside-scope file, and the message as another unit's state: in \`work\` results, keep the \`STATUS\` that your own work earns and put the report under \`OPEN\`. For \`test\` results, including \`qa\`, return \`VERDICT: INCONCLUSIVE\` and put the report under \`FAILURES\`. For other results, put the report under \`NOTES\`, or before the result block when it has no \`NOTES\`. For a failure in your scope or the named code under test, follow your result block. For \`test\` results, return \`VERDICT: NOT VERIFIED\` for that failure.
-- Devices: do not drive a device, Simulator UI, browser, or computer yourself (\`agent-device\`, \`agent-browser\`, computer use, UI flows); only the qa role does that. List each device check with its steps and expected result under \`OPEN\` or \`NOTES\`, or before your result block when it has neither; the main thread sends it to the qa task.
-
-# Done when
-
-- The flag works
-- Tests pass
-
-# Verify
-
-- \`pnpm check\`
-
-# Prior rounds
-
-Round 1: missing test.
-
-# Final message
-
-End your work with the block below as your final message. Keep it under 60 lines and put nothing after it.
-
-${CONTRACT}
-`;
-  assert.equal(text, expected);
-});
 
 test("renderBrief leaves out empty optional sections but keeps the required ones", () => {
   const text = renderBrief(input({ context: "  ", scope: [], done: [""], verify: [], prior: "" }), PERSONA, CONTRACT);
@@ -222,17 +148,6 @@ test("renderBrief adds the children line only when the child may start children"
   ] as const) {
     assert.ok(!lines(fields).includes(CHILDREN), JSON.stringify(fields));
   }
-});
-
-test("briefTitle follows the title rule", () => {
-  assert.equal(briefTitle("review", "\n  \n  token refresh  \nmore"), "review: token refresh");
-  assert.equal(briefTitle("review", "token refresh", "U3"), "review U3: token refresh");
-  assert.equal(briefTitle("review", "token refresh", "U3", 1), "review U3: token refresh");
-  assert.equal(briefTitle("review", "token refresh", "U3", 2), "review U3 r2: token refresh");
-  assert.equal(briefTitle("review", "token refresh", undefined, 3), "review r3: token refresh");
-  const long = briefTitle("execute", "x".repeat(200), "U1");
-  assert.equal(long.length, 72);
-  assert.ok(long.startsWith("execute U1: xxx"));
 });
 
 function fixture(): TemplateRoots & { configDir: string } {

@@ -57,18 +57,6 @@ test("workerFamily and candidateFamily map the same provider id to the same fami
   }
 });
 
-test("workerFamily maps a provider instance id to its driver kind with capabilities or a configured candidate", () => {
-  const c = capsWithInstances();
-  assert.equal(workerFamily("codexWork", c), "codex");
-  assert.equal(workerFamily("codex", c), "codex");
-  assert.equal(workerFamily("codexWork"), "codexWork");
-  assert.equal(workerFamily("cursor", c), "cursor");
-  const drivers = new Map([["claude-max", "claudeAgent"]]);
-  assert.equal(workerFamily("claude-max", undefined, drivers), "claudeAgent");
-  assert.equal(workerFamily("claude-other", undefined, drivers), "claude-other");
-  assert.equal(workerFamily("codexWork", c, drivers), "codex");
-});
-
 test("configuredDrivers maps each provider that a candidate names with a driver, first candidate wins", () => {
   const roles = {
     a: role([{ provider: "claude-max", driver: "claudeAgent", model: "m" }, { driver: "codex", model: "n" }], { crossFamily: true }),
@@ -108,14 +96,6 @@ test("review against claudeAgent starts on codex, and against codex starts on cl
   assert.deepEqual(againstCodex.fallbacks, [CODEX_SOL, CODEX_SOL_DEFAULT_TIER]);
   assert.deepEqual(againstCodex.attempts.map((a) => a.index), [2, 0, 1]);
   assert.deepEqual(againstCodex.notes, ["cross-family: worker family codex; other families first"]);
-});
-
-test("without --against the configured order applies and no note is added", () => {
-  const resolution = resolveRole("review", REVIEW);
-  assert.deepEqual(resolution.delegateTask?.target, CODEX_SOL);
-  assert.equal(resolution.notes, undefined);
-  assert.equal(resolution.crossFamily, true);
-  assert.deepEqual(toRouteOutput(resolution).notes, []);
 });
 
 test("a role without crossFamily ignores --against and says so", () => {

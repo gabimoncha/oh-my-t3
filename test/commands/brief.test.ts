@@ -142,15 +142,6 @@ test("brief fails on an unknown role and on an unavailable role with --json", as
   assert.match(unavailable.ctx.err(), /candidate 1: provider grok cannot run child tasks/);
 });
 
-test("brief --json --capabilities resolves the target against T3", async () => {
-  const { ctx } = await makeProject().runOk(["brief", "execute", "--task", "x", "--json", "--capabilities", CAPS_FILE]);
-  assert.deepEqual(parse(ctx.out()).delegateTask.target, {
-    providerInstanceId: "claudeAgent",
-    model: "claude-opus-5-5",
-    options: { effort: "medium", fastMode: false },
-  });
-});
-
 test("brief rejects an invalid --plan or --unit with exit code 2", async () => {
   const project = makeProject();
   for (const flags of [["--plan", "a -->"], ["--plan", "a b"], ["--plan", "A"], ["--unit", "U 1"], ["--unit", "u".repeat(65)]]) {

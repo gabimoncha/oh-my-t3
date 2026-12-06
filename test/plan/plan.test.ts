@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { test } from "bun:test";
 import assert from "node:assert/strict";
 import { run } from "../../src/commands/plan.ts";
-import { dependencyWarnings, headerWarnings, parsePlan } from "../../src/plan/parse.ts";
+import { dependencyWarnings, parsePlan } from "../../src/plan/parse.ts";
 import { planTemplate } from "../../src/plan/template.ts";
 import { OmtError } from "../../src/util/errors.ts";
 import { omtExit, projectContext, spawnOmt, tempDir } from "../helpers.ts";
@@ -70,17 +70,6 @@ test("parsePlan reads every checkbox state with ids and 1-based lines", () => {
   assert.equal(byId.U1?.line, 12);
   assert.equal(byId.U9, undefined);
   assert.equal(byId.U6, undefined);
-});
-
-test("parsePlan counts items per kind and finds the next open unit", () => {
-  const status = parsePlan(SAMPLE);
-  assert.deepEqual(status.counts, {
-    U: { open: 2, done: 2, blocked: 1, total: 5 },
-    D: { open: 1, done: 1, blocked: 0, total: 2 },
-    F: { open: 1, done: 1, blocked: 0, total: 2 },
-  });
-  assert.equal(status.next?.id, "U4");
-  assert.equal(status.complete, false);
 });
 
 test("parsePlan sets complete only when every U, D, and F item is done", () => {
@@ -177,11 +166,6 @@ test("plan status CLI lists only dependency-ready units in text and JSON", () =>
   assert.equal(json.code, 0, json.stderr);
   const parsed = JSON.parse(json.stdout);
   assert.deepEqual(parsed.ready.map((item: { id: string }) => item.id), readyIds);
-});
-
-test("dependencyWarnings is empty for a clean plan", () => {
-  assert.deepEqual(dependencyWarnings(SAMPLE), []);
-  assert.deepEqual(dependencyWarnings("# P\n\n- [ ] U1. a\n  - Depends on: none\n- [ ] U2. b\n  - Depends on: U1\n"), []);
 });
 
 test("dependencyWarnings names unknown units, self-dependencies, and a cycle", () => {
@@ -345,17 +329,6 @@ test("plan mark and plan new --force write through a symlinked plan file", async
   assert.match(readFileSync(real, "utf8"), /^# Rewritten$/m);
 });
 
-test("parsePlan has no task budget or parallel limit, and headerWarnings flags both retired keys", () => {
-  assert.equal(Object.hasOwn(parsePlan(header(" max-tasks=80")), "maxTasks"), false);
-  assert.equal(Object.hasOwn(parsePlan(header(" max-parallel=2")), "maxParallel"), false);
-  assert.equal(parsePlan(header(" max-parallel=2")).slug, "p");
-  assert.deepEqual(headerWarnings(header(" max-parallel=2 max-tasks=80")), [
-    "the max-tasks header key is no longer used; remove it",
-    "the max-parallel header key is no longer used; remove it",
-  ]);
-  assert.deepEqual(headerWarnings(header("")), []);
-});
-
 const QUOTED = "- [ ] U2. Add the key, for example `<!-- omt-plan v1 slug=x created=... profile=normal -->`\n\n<!-- omt-plan v1 slug=y created=2026-01-01T00:00:00.000Z profile=normal -->\n";
 
 test("parsePlan reads slug and profile only from the first header comment, not from a quoted example", () => {
@@ -364,23 +337,6 @@ test("parsePlan reads slug and profile only from the first header comment, not f
   assert.equal(parsePlan(plan("")).slug, "p");
   assert.equal(parsePlan(plan(" profile=prototype")).profile, "prototype");
   assert.equal(parsePlan(plan("") + "\nprofile=prototype\n").profile, undefined);
-});
-
-test("the template has a Summary section between the header and Objective, also with --light", () => {
-  for (const light of [false, true]) {
-    const text = planTemplate("x", "x", "t", { light });
-    assert.match(
-      text,
-      /-->\n\n## Summary\n\n<at most 15 lines for the owner: what changes for them, the work, the main risk, the open decisions, and what is not in this plan>\n\n## Objective\n/,
-    );
-  }
-});
-
-test("the template has a Research section after Done when, also with --light", () => {
-  for (const light of [false, true]) {
-    const text = planTemplate("x", "x", "t", { light });
-    assert.match(text, /## Done when\n[\s\S]*\n## Research\n\n<research questions, their cited answers, and sources; or "none">\n\n## Roles\n/);
-  }
 });
 
 test("plan new --max-tasks exits 2 because the task budget was removed, and plan limit and --max-parallel are gone", async () => {

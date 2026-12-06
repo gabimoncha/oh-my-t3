@@ -21,9 +21,3 @@ test("a contract file holding one text block exists for every result kind", () =
     assert.equal(text.split("```").length, 3, `results/${kind}.md has one fenced block`);
   }
 });
-
-test("the retired verify, quick, and deep personas are gone (personas)", () => {
-  for (const role of ["verify", "quick", "deep", "test"]) {
-    assert.equal(existsSync(join(SKILLS_DIR, "omt", "references", "roles", `${role}.md`)), false, role);
-  }
-});

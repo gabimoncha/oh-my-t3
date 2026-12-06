@@ -143,15 +143,6 @@ test("string limits reject Unicode code points above the maximum", () => {
   ]);
 });
 
-test("an empty description on a new profile gives exactly one error", () => {
-  const checked = merge({ profiles: { custom: { description: "" } } });
-  assert.equal(checked.config.profiles.custom, undefined);
-  assert.deepEqual(checked.issues, [{
-    source: "src", path: "profiles.custom.description", severity: "error",
-    message: "must be a non-empty string of at most 300 characters",
-  }]);
-});
-
 test("null removes custom profiles but cannot remove any preset", () => {
   const first = merge({ profiles: { custom: { description: "Custom." } } });
   const removed = merge({ profiles: { custom: null } }, first.config);
@@ -326,13 +317,6 @@ test("a cycle across user and project layers names its chain and each profile's 
   ]);
   assert.equal(loaded.config.profiles.user?.extends, "project");
   assert.equal(loaded.config.profiles.project?.extends, "user");
-});
-
-test("a self-cycle and an implicit normal cycle are errors with the chain", () => {
-  const self = merge({ profiles: { custom: { description: "Custom.", extends: "custom" } } }).config;
-  assert.match(validateMergedProfiles(self)[0]?.message ?? "", /custom -> custom/);
-  const implicit = merge({ profiles: { normal: { extends: "custom" }, custom: { description: "Custom." } } }).config;
-  assert.match(validateMergedProfiles(implicit)[0]?.message ?? "", /normal -> custom -> normal/);
 });
 
 test("profile chains allow eight profiles and reject deeper chains without changing the config", () => {

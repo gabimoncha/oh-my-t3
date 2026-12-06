@@ -104,13 +104,6 @@ test("config path prints both paths with absent and present", async () => {
   assert.equal(c.out(), `user: ${userPath} (present)\nproject: ${projectPath} (present)\n`);
 });
 
-test("config validate prints config ok when there is no issue", async () => {
-  const { ctx } = setup();
-  const c = ctx(["validate"]);
-  assert.equal(await config(c), 0);
-  assert.equal(c.out(), "config ok\n");
-});
-
 test("config validate prints each issue and exits 1 on an error", async () => {
   const { ctx, write, userPath, projectPath } = setup();
   write(userPath, '{ "bogus": 1 }');

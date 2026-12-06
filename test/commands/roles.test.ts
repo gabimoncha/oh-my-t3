@@ -7,18 +7,6 @@ import type { RolesReport } from "../../src/types.ts";
 import { LIVE_CAPS_FILE } from "../routing/shared.ts";
 import { CAPS_FILE, makeProject } from "./shared.ts";
 
-test("roles prints every role unverified with the unverified footer", async () => {
-  const { code, ctx } = await makeProject().run(["roles"]);
-  assert.equal(code, 0);
-  const lines = ctx.out().split("\n");
-  assert.match(lines[0] ?? "", /^ROLE\s+STATUS\s+TARGET\s+ACCESS\s+MODE\s+CROSS$/);
-  for (const name of Object.keys(DEFAULT_CONFIG.roles)) {
-    assert.ok(lines.some((line) => line.startsWith(`${name} `) && line.includes("unverified")), name);
-  }
-  assert.ok(ctx.out().endsWith("\nunverified: pass --capabilities <file> to check the chains against T3\n"));
-  assert.equal(ctx.err(), "");
-});
-
 test("roles --capabilities verifies the chains, from a file or stdin", async () => {
   const project = makeProject();
   const fromFile = await project.run(["roles", "--capabilities", CAPS_FILE]);

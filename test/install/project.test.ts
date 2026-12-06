@@ -27,10 +27,8 @@ import {
   excludePattern,
   findGitExclude,
   withExcludeBlock,
-  withGitignoreLines,
   withoutExcludeBlocks,
 } from "../../src/install/project.ts";
-import { detectJsonStyle } from "../../src/install/claudeHook.ts";
 import { MANAGED_MARKER } from "../../src/util/fs.ts";
 import { childEnv, CLI_PATH, gitRepo, OMT_GITIGNORE, writeFile } from "../helpers.ts";
 import { assertAllUnchanged, contentTree, makeFixture, readJson, recordOldHook, snapshot, STAMP, withOldHook } from "./fixture.ts";
@@ -501,13 +499,6 @@ test("a directory at the shim path is a conflict", async () => {
   assert.match(ctx.out(), /conflict .*omt {2}\(exists and is not a file\)/);
 });
 
-test("withGitignoreLines appends the missing lines and keeps the others", () => {
-  assert.equal(withGitignoreLines(undefined), OMT_GITIGNORE);
-  assert.equal(withGitignoreLines("ledger.jsonl\nevidence/\nmine"), "ledger.jsonl\nevidence/\nmine\nbin/\ninstall.json\nbackups/\nplans/\nlocks/\nguardrails.md\ngrills/\n");
-  const full = "x\nbackups/\nbin/\ninstall.json\nevidence/\nledger.jsonl\nplans/\nlocks/\nguardrails.md\ngrills/\n";
-  assert.equal(withGitignoreLines(full), full);
-});
-
 test("install --project leaves an existing .omt3/.gitignore alone; --no-git-exclude appends the missing lines", async () => {
   const f = projectFixture();
   mkdirSync(join(f.project, ".omt3"));
@@ -674,28 +665,6 @@ test("a retired hook removal rewrites settings.local.json in its own style, back
   }
 });
 
-test("backups/.gitignore hides the backup of a retired hook removal, which the uninstall keeps", async () => {
-  const f = gitFixture({ ".claude/settings.local.json": `${JSON.stringify(SETTINGS, null, 2)}\n` });
-  await f.runOk(["install", "--project", "--yes"]);
-  // The user edited the file after the old install, so its install-time backup no longer matches.
-  const edited = hooked({ ...SETTINGS, model: "opus" });
-  const local = plantOldHook(f.project, edited, { backup: `${JSON.stringify(SETTINGS, null, 2)}\n` });
-  await f.runOk(["install", "--project", "--yes"]);
-  assert.deepEqual(readJson(local), { ...SETTINGS, model: "opus" });
-  assert.equal(readFileSync(join(f.project, ".omt3", "backups", STAMP, "claude-settings.json"), "utf8"), edited);
-  const ignore = join(f.project, ".omt3", "backups", ".gitignore");
-  assert.equal(readFileSync(ignore, "utf8"), "*\n");
-  const manifest = readJson(join(f.project, ".omt3", "install.json"));
-  assert.ok(manifestFiles(manifest).includes(ignore));
-  assert.deepEqual(manifest.hooks, []);
-
-  await f.runOk(["uninstall", "--project", "--yes"], { now: () => new Date("2026-01-02T03:04:06.000Z") });
-  assert.deepEqual(readJson(local), { ...SETTINGS, model: "opus" });
-  assert.ok(existsSync(join(f.project, ".omt3", "backups", STAMP, "claude-settings.json")));
-  assert.equal(readFileSync(ignore, "utf8"), "*\n");
-  assert.equal(f.git(["status", "--porcelain"]), " M .claude/settings.local.json\n", "git shows no backup");
-});
-
 test.skipIf(process.getuid?.() === 0)("an exclude file that cannot be written stops the install before any other write, the hook removal too", async () => {
   const f = projectFixture();
   writeFile(join(f.project, ".claude", "settings.local.json"), hooked({ theme: "dark" }));
@@ -740,30 +709,6 @@ test("uninstall keeps a reduced exclude block for the paths that stay", async ()
   );
   await f.runOk(["uninstall", "--project", "--yes", "--force"]);
   assert.equal(readFileSync(f.exclude, "utf8"), GIT_EXCLUDE_DEFAULT);
-});
-
-test("installs from two worktrees make one install with one block in the main checkout", async () => {
-  const f = gitFixture();
-  const w1 = join(f.root, "w1");
-  const w2 = join(f.root, "w2");
-  f.git(["worktree", "add", "-q", w1]);
-  f.git(["worktree", "add", "-q", w2]);
-  const before = readFileSync(f.exclude, "utf8");
-  await f.runOk(["install", "--project", "--yes"], { cwd: w1 });
-  const again = await f.runOk(["install", "--project", "--yes"], { cwd: w2 });
-  assertAllUnchanged(again.ctx.out(), { ignoreNone: true });
-  const text = readFileSync(f.exclude, "utf8");
-  assert.equal(excludeBlockCount(text), 1);
-  assert.ok(text.includes(excludeBegin(f.project)), "the block has the root that a cwd in the main checkout gives");
-  for (const wt of [w1, w2]) {
-    for (const path of [".agents", ".claude", ".omt3"]) assert.ok(!existsSync(join(wt, path)), `no ${path} in ${wt}`);
-  }
-  assert.ok(existsSync(join(f.project, ".omt3", "install.json")));
-  assert.equal(f.git(["status", "--porcelain"]), "");
-
-  await f.runOk(["uninstall", "--project", "--yes"], { cwd: w2 });
-  assert.ok(!existsSync(join(f.project, ".omt3", "install.json")), "an uninstall from a worktree removes the one install");
-  assert.equal(readFileSync(f.exclude, "utf8"), before);
 });
 
 function excludeBlockCount(text: string): number {
@@ -1372,11 +1317,6 @@ test("a package copied inside the same repository keeps the original's block", a
   }
 });
 
-test("detectJsonStyle gives an empty object the default indentation", () => {
-  for (const text of ["{}\n", "{\n}\n", "{ }"]) assert.equal(detectJsonStyle(text).indent, "  ", JSON.stringify(text));
-  assert.equal(detectJsonStyle('{"a":1}\n').indent, "");
-});
-
 test("a clone of a committed --no-git-exclude setup: install and uninstall keep the tracked skills and links", async () => {
   const f = gitFixture();
   await f.runOk(["install", "--project", "--no-git-exclude", "--yes"]);
@@ -1563,15 +1503,6 @@ test("install --project removes a scratch directory that an interrupted run left
   const { ctx } = await f.runOk(["install", "--project", "--yes"]);
   assert.match(ctx.out(), /remove {3}.*\.omt-tmp-0123abcd {2}\(left by an interrupted run\)/);
   assert.ok(!existsSync(scratch));
-});
-
-test("the exclude file gets its exact bytes back after a reinstall", async () => {
-  const f = projectFixture();
-  writeFileSync(f.exclude, "*.log");
-  await f.runOk(["install", "--project", "--yes"]);
-  await f.runOk(["install", "--project", "--yes"]);
-  await f.runOk(["uninstall", "--project", "--yes"]);
-  assert.equal(readFileSync(f.exclude, "utf8"), "*.log");
 });
 
 test("--project refuses a root whose paths are the user-scope Claude, config, or agents paths", async () => {

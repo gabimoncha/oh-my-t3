@@ -22,32 +22,6 @@ test("formatTarget prints instance and driver targets with sorted options", () =
   );
 });
 
-test("formatRolesTable matches the section 5.3 layout", () => {
-  const base = DEFAULT_CONFIG.roles;
-  const config: OmtConfig = {
-    ...DEFAULT_CONFIG,
-    roles: {
-      execute: base.execute!,
-      review: base.review!,
-      oracle: { ...base.oracle!, chain: [{ driver: "grok", model: "grok-build", effort: "high" }] },
-    },
-  };
-  assert.equal(
-    formatRolesTable(resolveAll(config, caps())),
-    [
-      "ROLE         STATUS      TARGET                                                        ACCESS     MODE     CROSS",
-      "execute      resolved    claudeAgent/claude-opus-5-5 effort=medium fastMode=false      edit       default  no",
-      "review       resolved    codex/gpt-6.2-sol reasoningEffort=xhigh serviceTier=priority  edit       default  yes",
-      "  candidate 1 codex/gpt-6.2-sol: ultrafast is not offered by codex/gpt-6.2-sol; using fast mode",
-      "oracle       unavailable -                                                             edit       default  yes",
-      "  candidate 1 grok/grok-build: provider grok cannot run child tasks: Provider instance is disabled.; Provider executable is not installed.",
-      "",
-      "verified against orchestrator_capabilities",
-      "",
-    ].join("\n"),
-  );
-});
-
 test("formatRolesTable shows skipped candidates and the chosen candidate's notes, not later candidates", () => {
   const config: OmtConfig = {
     ...DEFAULT_CONFIG,

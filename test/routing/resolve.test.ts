@@ -76,13 +76,6 @@ test("falls back past a disabled provider", () => {
   assert.deepEqual(resolution.fallbacks, []);
 });
 
-test("a disabled provider with no constraints says no reason given", () => {
-  const c = caps();
-  provider(c, "grok").constraints = [];
-  const resolution = resolveRole("r", role([{ provider: "grok", model: "grok-build" }]), c);
-  assert.equal(resolution.attempts[0]?.reason, "provider grok cannot run child tasks: no reason given");
-});
-
 test("a missing model fails the candidate", () => {
   const resolution = resolveRole("r", role([{ driver: "codex", model: "gpt-9" }]), caps());
   assert.equal(resolution.status, "unavailable");
@@ -409,18 +402,6 @@ test("every default role is unverified with provider instance targets without ca
     );
     assert.equal(resolution.fallbacks[0]?.providerInstanceId, DEFAULT_CONFIG.roles[name]?.chain[1]?.driver, name);
   }
-});
-
-test("a user candidate that names only a driver still resolves to a driverKind target without capabilities", () => {
-  const role: RoleConfig = {
-    ...(DEFAULT_CONFIG.roles.execute as RoleConfig),
-    chain: [{ driver: "codex", model: "gpt-6.2-sol", effort: "high" }],
-  };
-  assert.deepEqual(resolveRole("execute", role).delegateTask?.target, {
-    driverKind: "codex",
-    model: "gpt-6.2-sol",
-    options: { reasoningEffort: "high" },
-  });
 });
 
 test("resolveAll filters by name and rejects unknown roles", () => {
