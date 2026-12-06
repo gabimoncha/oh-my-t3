@@ -741,7 +741,8 @@ const readWork = (work: Work) =>
         return { key: "goal", title: goal.split("\n")[0]?.slice(0, 120) ?? "goal", text: goal, url: "" };
       }
       const detail = yield* issues.read({ project: work.project, url: work.issue });
-      return { key: detail.displayKey, title: detail.title, text: `${detail.title}\n\n${detail.body}`, url: detail.url };
+      const text = [detail.title, detail.body, ...detail.comments.map((comment) => comment.body)].join("\n\n");
+      return { key: detail.displayKey, title: detail.title, text, url: detail.url };
     }),
   );
 
@@ -794,9 +795,14 @@ const reproduceTask = (told: typeof Told.Type) =>
     quoted(told),
   ].join("\n\n");
 
+// Keep directory names from free-form agent output and command errors in the run result.
+// The tracker still gets the finding, its filename and its line number.
+const trackerText = (text: string) =>
+  text.trim().replace(/\S*[\\/]\S*/g, (word) => word.split(/[\\/]/).pop() || "[path]");
+
 const reproduce = workflow(
   "omt-reproduce",
-  { version: 1, payload: Work, returns: ReproResult },
+  { version: 2, payload: Work, returns: ReproResult },
   Effect.fn(function* (work, run) {
     if ((work.issue === undefined) === (work.goal === undefined)) return yield* stop("give exactly one of issue and goal");
     const told = yield* readWork(work);
@@ -830,7 +836,7 @@ const reproduce = workflow(
         { returns: Schema.Void },
         issues.comment(
           { project: work.project, url: work.issue },
-          `This bug did not reproduce on ${base}.\n\nWhat was tried: ${repro.tried.trim()}\n\nCan you add the exact steps, the version, and what you expected? (run ${run.id})`,
+          `This bug did not reproduce on the default branch.\n\n${trackerText(repro.tried)}\n\nCan you add the exact steps, the version, and what you expected? (run ${run.id})`,
         ),
       );
     }
@@ -888,10 +894,10 @@ const FixResult = Schema.Struct({
   worktree: Schema.String,
 });
 
-const issueFixTask = (told: typeof Told.Type, repro: typeof ReproResult.Type | undefined, branch: string) =>
+const issueFixTask = (told: typeof Told.Type, repro: typeof ReproResult.Type | undefined) =>
   [
     repro === undefined
-      ? `Make the change that this report asks for, on branch \`${branch}\` of your worktree.`
+      ? "Make the change that this report asks for in your assigned worktree. The workflow names the branch after your commit."
       : `New task in this thread: fix the bug that you reproduced. The failing command \`${repro.command}\` must pass. You may change product code now; keep your test.`,
     `Only LIGHT work: one or two small changes in one area, with no design decision, and at most ${FIX_LINE_LIMIT} changed lines. When the change needs more, or a decision that the report does not make, change nothing and return tier HEAVY with the reason.`,
     "Otherwise make the smallest change, run the checks that prove it, and commit. Do not push and do not open a PR.",
@@ -915,7 +921,7 @@ export function changedLines(shortstat: string): number {
 
 const fix = workflow(
   "omt-fix",
-  { version: 1, payload: FixInput, returns: FixResult, concurrency: 2 },
+  { version: 2, payload: FixInput, returns: FixResult, concurrency: 2 },
   Effect.fn(function* (work, run) {
     if ((work.issue === undefined) === (work.goal === undefined)) return yield* stop("give exactly one of issue and goal");
     if (work.repro !== undefined && !work.repro.reproduced) return yield* stop("the bug was not reproduced");
@@ -939,7 +945,7 @@ const fix = workflow(
             { returns: Schema.Void },
             issues.comment(
               { project: work.project, url: work.issue },
-              `omt did not open a PR for this issue: ${reason}${branch === "" ? "" : `\n\nThe work so far is on the local branch \`${branch}\``} (run ${run.id}).`,
+              `omt did not open a PR for this issue: ${trackerText(reason)}${/^omt\/fix-[a-z0-9-]+$/.test(branch) ? `\n\nBranch: \`${branch}\`` : ""} (run ${run.id}).`,
             ),
           );
         }
@@ -958,7 +964,7 @@ const fix = workflow(
     if (work.repro !== undefined) {
       const continued = yield* agent.try("Fix the bug", {
         thread: { threadId: work.repro.thread },
-        brief: issueFixTask(told, work.repro, branch),
+        brief: issueFixTask(told, work.repro),
         returns: Fix,
         timeout: "2 hours",
       });
@@ -969,7 +975,7 @@ const fix = workflow(
       const routed = yield* step.try(
         "Pick the fix model",
         { returns: Routed },
-        route(work.omt, work.project, `issue-${slugKey(told.key)}`, { role: "execute", unit: "FIX", round: 1, task: issueFixTask(told, undefined, branch) }),
+        route(work.omt, work.project, `issue-${slugKey(told.key)}`, { role: "execute", unit: "FIX", round: 1, task: issueFixTask(told, undefined) }),
       );
       if (routed.outcome === "failed") return yield* stop(`no execute target: ${routed.reason}`);
       const done = yield* runRouted("Make the change", routed.value, {
@@ -1053,7 +1059,7 @@ const fix = workflow(
       `Made by the omt-fix workflow, run ${run.id}.`,
     ].filter((part) => part !== "").join("\n\n");
     const opened = yield* agent.try("Open the draft PR", { thread: worker, brief: prTask(told, branch, body), returns: Opened, timeout: "20 minutes" });
-    if (opened.outcome === "failed" || !web(opened.value.url)) {
+    if (opened.outcome === "failed" || !/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/[1-9]\d*$/.test(opened.value.url)) {
       return yield* handBack(`the branch is pushed, but the draft PR did not open: ${opened.outcome === "failed" ? opened.reason : opened.value.url}`, result.head);
     }
     const pr = opened.value.url;
@@ -1117,6 +1123,7 @@ export function readIssueEvent(request: HookRequest, projects: ProjectMap): Issu
     const repo = String(body.repository?.full_name ?? "").toLowerCase();
     const connected = projects[`github:${repo}`];
     if (connected === undefined) return { skip: `the repo ${repo} is not connected` };
+    if (!matchesGithubAddress(repo, "issues", issue.number, issue.html_url)) return { skip: "the issue address does not match the delivery" };
     return { start: { source: "github", key: `github/${repo}/${String(issue.number)}`, url: issue.html_url, repo, ...connected } };
   }
   if (body.type === "Issue") {
@@ -1241,7 +1248,7 @@ const triageKey = (payload: typeof TriageInput.Type | HookRequest): string | und
 const triage = workflow(
   "omt-triage",
   {
-    version: 1,
+    version: 2,
     payload: Schema.Union([WebhookRequest, TriageInput]),
     returns: TriageResult,
     triggers: [webhook("github-issues"), webhook("linear")],
@@ -1262,6 +1269,7 @@ const triage = workflow(
         issues.read({ project: event.start.project, url: event.start.url }).pipe(Effect.map(detailRow)),
       );
       if (read.outcome === "failed") return yield* stop(`the issue could not be read: ${read.reason}`);
+      if (read.value.url !== event.start.url) return yield* skip("the tracker returned a different issue address");
       if (event.start.source === "linear" && read.value.displayKey.toUpperCase() !== event.start.key.split("/").pop()?.toUpperCase()) {
         return yield* skip(`the connected project read ${read.value.displayKey}, not the issue in the event`);
       }
@@ -1305,7 +1313,7 @@ const triage = workflow(
         : found.kind === "feature" || found.kind === "chore"
           ? "omt makes the change next, and opens a draft PR when it passes review and QA."
           : "A person picks this up next.";
-    yield* step.try("Comment the triage", { returns: Schema.Void }, issues.comment({ project: work.project, url: work.issue }, `${found.summary.trim()}\n\n${plan}`));
+    yield* step("Comment the triage", { returns: Schema.Void }, issues.comment({ project: work.project, url: work.issue }, `${trackerText(found.summary)}\n\n${plan}`));
 
     let next = "handed to a person";
     const target = { project: work.project, issue: work.issue, omt: work.omt };
@@ -1334,6 +1342,11 @@ export type PrEvent =
 
 const PR_ACTIONS = ["opened", "reopened", "ready_for_review"];
 
+function matchesGithubAddress(repo: string, kind: "issues" | "pull", number: unknown, url: string): boolean {
+  return /^[a-z0-9-]+\/[a-z0-9_.-]+$/.test(repo) && typeof number === "number" && Number.isSafeInteger(number) && number > 0
+    && url.toLowerCase() === `https://github.com/${repo}/${kind}/${number}`;
+}
+
 // The first gate for a pull_request delivery. A push to an open PR (synchronize) starts no review.
 export function readPrEvent(request: HookRequest, projects: ProjectMap): PrEvent {
   const body = parseBody(request.body);
@@ -1351,6 +1364,7 @@ export function readPrEvent(request: HookRequest, projects: ProjectMap): PrEvent
   const repo = String(body.repository?.full_name ?? "").toLowerCase();
   const connected = projects[`github:${repo}`];
   if (connected === undefined) return { skip: `the repo ${repo} is not connected` };
+  if (!matchesGithubAddress(repo, "pull", pr.number, pr.html_url)) return { skip: "the PR address does not match the delivery" };
   return { start: { key: `${repo}/${pr.number}`, url: pr.html_url, repo, number: pr.number, ...connected } };
 }
 
@@ -1442,7 +1456,7 @@ const removeCheckout = (dir: string) =>
 const prReview = workflow(
   "omt-pr-review",
   {
-    version: 1,
+    version: 2,
     payload: Schema.Union([WebhookRequest, PrReviewInput]),
     returns: Schema.Struct({ pr: Schema.String, head: Schema.String, report: Schema.String }),
     triggers: [webhook("github-prs")],
@@ -1469,6 +1483,7 @@ const prReview = workflow(
     if (live.outcome === "failed") return yield* stop(`gh could not read the PR: ${live.reason}`);
     const pr = live.value;
     if ("headers" in payload) {
+      if (pr.url.toLowerCase() !== target.url.toLowerCase()) return yield* skip("GitHub returned a different PR address");
       const visibility = yield* isPublicRepo(target.repo, target.project);
       if (visibility.outcome === "failed") return yield* stop(`gh could not read the repo: ${visibility.reason}`);
       const gate = prAllowed({ open: pr.open, draft: pr.draft, isPublic: visibility.value, labels: pr.labels, headRef: pr.headRef, authorIsBot: pr.authorIsBot });
@@ -1503,6 +1518,7 @@ const prReview = workflow(
       }),
     );
     const told = { key: `#${pr.number}`, title: pr.title, text: `${pr.title}\n\n${pr.body}`, url: pr.url };
+    if (profile.outcome === "failed") return yield* stop(`could not read the review profile: ${profile.reason}`);
     const reviewed = yield* invoke("Review the PR", codeReview, {
       project: target.project,
       checkout: dir,
@@ -1518,7 +1534,7 @@ const prReview = workflow(
           strict: false,
         },
       ],
-      oracle: profile.outcome === "done" && profile.value ? "" : null,
+      oracle: profile.value ? "" : null,
       pr: pr.url,
       thread: "",
       omt: target.omt,
@@ -1526,7 +1542,7 @@ const prReview = workflow(
     // A review that did not finish posts nothing on the PR.
     if (reviewed.outcome !== "completed") return yield* stop(`the review ${reviewed.outcome}: ${reviewed.reason}`);
     const report = reviewed.value.report;
-    yield* step.try("Comment the review", { returns: Schema.Void }, pullRequests.comment({ project: target.project, url: pr.url }, `${report}\n\nReviewed commit ${pr.head} (run ${run.id}).`));
+    yield* step("Comment the review", { returns: Schema.Void }, pullRequests.comment({ project: target.project, url: pr.url }, `${trackerText(report)}\n\nReviewed commit ${pr.head} (run ${run.id}).`));
     yield* step.try(WAKE, { returns: Schema.String }, wake(target.thread, `omt-pr-review run ${run.id} for PR #${pr.number}:\n\n${report}`, target.project, run.id));
     return { pr: pr.url, head: pr.head, report };
   }),

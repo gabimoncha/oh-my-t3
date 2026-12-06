@@ -15,6 +15,7 @@ const SHIPPED: Record<string, string> = {
   "omt-ulw@4 omt-code-review@4 omt-climb@3": "d3f676faf54f325fc18645a4d0d826114531cdb707505915bbb0b9860fd2f9bd",
   "omt-ulw@5 omt-code-review@5 omt-climb@4": "f387f2e2575cea8b4d0ab6180f5f5999418396b08416b021005aa295938cc5b5",
   "omt-ulw@6 omt-code-review@6 omt-reproduce@1 omt-fix@1 omt-triage@1 omt-pr-review@1 omt-climb@4": "27bccee71146f5027a4f8610f2fbf45b54b020ffde76b3aa0966b76f383ed39a",
+  "omt-ulw@6 omt-code-review@6 omt-reproduce@2 omt-fix@2 omt-triage@2 omt-pr-review@2 omt-climb@4": "bb0b4d93a1749d3b95820f50c615174bc21c2d63229a15a6e38d28749416ad11",
 };
 
 test("workflows/omt.ts raises a workflow version whenever its text changes", () => {
@@ -250,6 +251,7 @@ test("readIssueEvent starts only an opened issue, an issue labeled auto, or a ne
   assert.equal(skipped(rules.readIssueEvent(githubIssue("edited"), connected)), "the issue was edited, not opened or labeled auto");
   assert.equal(skipped(rules.readIssueEvent(githubIssue("opened", {}, { state: "closed" }), connected)), "the issue is not open");
   assert.equal(skipped(rules.readIssueEvent(githubIssue("opened", {}, { pull_request: {} }), connected)), "no issue in the event");
+  assert.equal(skipped(rules.readIssueEvent(githubIssue("opened", {}, { number: 8 }), connected)), "the issue address does not match the delivery");
   assert.equal(skipped(rules.readIssueEvent({ ...githubIssue("opened"), headers: { "x-github-event": "push" } }, connected)), "a GitHub push event, not an issue event");
   assert.equal(skipped(rules.readIssueEvent(githubIssue("opened", { repository: { full_name: "acme/other" } }), connected)), "the repo acme/other is not connected");
   assert.equal(skipped(rules.readIssueEvent(linearIssue("update"), connected)), "the Linear issue was update, not created");
@@ -278,6 +280,7 @@ test("readPrEvent and prAllowed review an opened PR by a person once, and a publ
   for (const action of ["reopened", "ready_for_review"]) assert.equal(rules.readPrEvent(githubPr(action), connected).start.key, "acme/app/9", action);
   assert.equal(rules.readPrEvent(githubPr("labeled", { label: { name: "auto" } }), connected).start.key, "acme/app/9");
   assert.equal(skipped(rules.readPrEvent(githubPr("synchronize"), connected)), "the PR was synchronize, not opened, reopened, ready_for_review, or labeled auto");
+  assert.equal(skipped(rules.readPrEvent(githubPr("opened", { pull_request: { number: 9, html_url: "https://github.com/acme/other/pull/9" } }), connected)), "the PR address does not match the delivery");
   assert.equal(skipped(rules.readPrEvent(githubPr("labeled", { label: { name: "wip" } }), connected)), "the label wip is not auto");
   assert.equal(skipped(rules.readPrEvent(githubPr("opened", { repository: { full_name: "acme/other" } }), connected)), "the repo acme/other is not connected");
   assert.equal(skipped(rules.readPrEvent({ ...githubPr("opened"), headers: { "x-github-event": "issues" } }, connected)), "a issues event, not a pull_request event");
