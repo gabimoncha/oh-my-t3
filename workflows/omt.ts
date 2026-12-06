@@ -1248,7 +1248,7 @@ const triageKey = (payload: typeof TriageInput.Type | HookRequest): string | und
 const triage = workflow(
   "omt-triage",
   {
-    version: 2,
+    version: 3,
     payload: Schema.Union([WebhookRequest, TriageInput]),
     returns: TriageResult,
     triggers: [webhook("github-issues"), webhook("linear")],
@@ -1274,12 +1274,30 @@ const triage = workflow(
         return yield* skip(`the connected project read ${read.value.displayKey}, not the issue in the event`);
       }
       let isPublic = false;
+      let { open, labels } = read.value;
       if (event.start.source === "github") {
         const visibility = yield* isPublicRepo(event.start.repo, event.start.project);
         if (visibility.outcome === "failed") return yield* stop(`gh could not read the repo: ${visibility.reason}`);
         isPublic = visibility.value;
+        // T3 caches issue details. A maintainer can remove the label directly on GitHub.
+        const { repo, project, url } = event.start;
+        const live = yield* step.try(
+          "Read the current issue approval",
+          { returns: Schema.Struct({ open: Schema.Boolean, labels: Schema.Array(Schema.String) }) },
+          exec("gh", ["api", `repos/${repo}/issues/${url.split("/").pop()}`], project).pipe(
+            Effect.map((out) => {
+              const issue = JSON.parse(out);
+              return {
+                open: issue.html_url === url && issue.state === "open" && issue.pull_request === undefined,
+                labels: issue.labels.map((label: { name: string }) => label.name),
+              };
+            }),
+          ),
+        );
+        if (live.outcome === "failed") return yield* stop(`gh could not read the issue: ${live.reason}`);
+        ({ open, labels } = live.value);
       }
-      const gate = issueAllowed({ open: read.value.open, writable: read.value.writable, isPublic, labels: read.value.labels });
+      const gate = issueAllowed({ open, writable: read.value.writable, isPublic, labels });
       if (!gate.allowed) return yield* skip(gate.reason);
       if (!(yield* claim(`triage/${event.start.key}`, run.id))) return yield* skip("another run already works on this issue");
       work = { project: event.start.project, issue: read.value.url, omt: event.start.omt, thread: "" };
