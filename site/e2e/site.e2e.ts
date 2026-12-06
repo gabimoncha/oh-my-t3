@@ -66,7 +66,7 @@ test("the hero plays ulw, then code review, then offers Play again", async ({ pa
   await expect.poll(() => states(page)).toEqual(["playing", "waiting"]);
 });
 
-test("install defaults to Bun, and a one-shot run allows only the project install", async ({ page }) => {
+test("install defaults to Bun, a one-shot run allows both installs, and step 3 turns on T3 Workflows", async ({ page }) => {
   await page.goto("/");
   const channels = page.getByRole("tablist", { name: "Install channel" });
   const scopes = page.getByRole("tablist", { name: "Install scope" });
@@ -81,10 +81,12 @@ test("install defaults to Bun, and a one-shot run allows only the project instal
   await expect(channels.getByRole("tab", { selected: true })).toHaveText("pnpm");
 
   await channels.getByRole("tab", { name: "Run once" }).click();
-  await expect(scopes.getByRole("tab", { name: "All projects" })).toHaveAttribute("aria-disabled", "true");
-  await expect(scopes.getByRole("tab", { selected: true })).toHaveText("One project");
+  await expect(scopes.getByRole("tab", { selected: true })).toHaveText("All projects");
+  await expect(page.locator("#install")).toContainText("npx oh-my-t3 install");
+  await scopes.getByRole("tab", { name: "One project" }).click();
   await expect(page.locator("#install")).toContainText("# in the folder of your project");
   await expect(page.locator("#install")).toContainText("npx oh-my-t3 install --project");
+  await expect(page.locator("#install")).toContainText("T3 Settings → Labs → Workflows");
 });
 
 test("the skill tour moves the pointer by itself and stops on a click", async ({ page }) => {

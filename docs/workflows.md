@@ -1,25 +1,25 @@
 # How the omt workflows run
 
-This page describes how omt builds a goal, plans, designs, and reviews a pull request, and how the review and QA steps run as T3 workflows. It also describes how the main thread runs a child task, when omt commits and opens a PR, how it adds tests, and how parallel workers share builds. To change these steps, see [Configure roles and profiles](configuration.md).
+This page describes how omt builds a goal, plans, designs, and reviews a pull request, and how the review and QA steps run as T3 workflows. These steps run only as T3 workflows, so turn on **Settings → Labs → Workflows** in T3 first. It also describes how the main thread runs a child task, when omt commits and opens a PR, how it adds tests, and how parallel workers share builds. To change these steps, see [Configure roles and profiles](configuration.md).
 
 ## Build a goal
 
 `omt-ulw` runs the build flow. The main thread, the T3 thread that runs the skill, does the work in one context:
 
-1. It checks the interaction mode and the branch. If your message is a question and not a goal, it answers in the thread with a source for each fact, or sends a question that needs docs or the web to one `research` task, and stops.
+1. It checks the interaction mode, T3 Workflows, and the branch. If your message is a question and not a goal, it answers in the thread with a source for each fact, or sends a question that needs docs or the web to one `research` task, and stops.
 2. It reads the code. It sends only broad reads to `explore` tasks, in parallel.
 3. It frames the goal: the objective, done conditions that can fail, the tier (LIGHT or HEAVY), and a slug.
 4. It asks you every open question at once, each with 2 to 4 options and a recommendation. After your answers it asks the next batch, until no question is open. It does not ask what the code can answer.
 5. It plans. A LIGHT run gets a short plan that the main thread fills. A HEAVY run goes through `omt-plan`, and you approve the plan.
 6. When the user requests a design pass first, it runs `omt-design` before the affected UI units. Otherwise it builds the UI from the task requirements.
 7. It builds the units itself, runs each unit's verify command, and writes the planned tests. A large unit with its own files can go to an `execute` task.
-8. One review task from the other model family reviews the whole diff. The reviewer fixes local findings itself and reports the rest. When the profile requires the oracle, this reviewer is the oracle.
-9. The main thread reads the reviewer's fix diff and fixes the reported findings.
-10. One qa task runs every verify command, the final checks, and the device flows. It edits nothing.
-11. The main thread fixes each failed check, and qa runs only the failed checks again. After 2 re-runs that still fail, it stops and asks you.
+8. It commits the build and starts the T3 workflow `omt-ulw`. In the run, one reviewer from the other model family reviews the whole diff in its own worktree. The reviewer fixes local findings itself, commits them, and reports the rest. When the profile requires the oracle, this reviewer is the oracle.
+9. When the run's message comes, the main thread merges the reviewer's commits, reads the fix diff, and fixes the reported findings.
+10. In the same run, one QA agent runs every verify command, the final checks, and the device flows on the reviewer's commit. It edits nothing.
+11. When a check fails, the reviewer fixes it, and QA runs only the failed checks again. After 2 re-runs that still fail, the main thread asks you.
 12. It commits, pushes, and opens or updates a draft PR by [your git rules](#commit-push-and-open-a-pr). It reports each done condition with its evidence.
 
-The main thread ends its turn only for you (a batch of questions, a plan approval, or the report) or to wait for a child task. No heartbeat wakes the thread: T3 wakes it when a child ends ([Run a child task](#run-a-child-task)). A LIGHT run skips the plan review and your plan approval, but it still has the review task and the qa task. In the `normal` profile, the reviewer checks the fixes again after each round, up to `maxReviewRounds` reviews.
+The main thread ends its turn only for you (a batch of questions, a plan approval, or the report), to wait for a child task, or to wait for the message of a workflow run. No heartbeat wakes the thread: T3 wakes it when a child ends ([Run a child task](#run-a-child-task)), and the last step of a workflow run sends it a message. A LIGHT run skips the plan review and your plan approval, but it still has the review and the QA of the workflow. In the `normal` profile, the main thread starts the workflow again after its fixes, and the reviewer checks them, up to `maxReviewRounds` reviews.
 
 UI work needs no design spec. The agent that builds the UI follows an approved spec when one exists. Without one, it builds from the task requirements and loads Anthropic's `frontend-design` skill when it is installed. Setup recommends that skill when it is missing, and a missing skill does not block the work.
 
@@ -46,31 +46,27 @@ In T3 plan mode, the main thread writes nothing: it leaves out `--save`.
 
 ## Run the review and QA steps as T3 workflows
 
-You can run the fixed steps of a build or a review as [T3 workflows](https://github.com/pingdotgg/t3code/blob/main/docs/user/workflows.md) instead of child tasks. Both paths stay: without the switch, omt runs every step in the thread as above.
+The fixed steps of a build, a review, and a climb run only as [T3 workflows](https://github.com/pingdotgg/t3code/blob/main/docs/user/workflows.md). omt has no in-thread path for them. To set them up:
 
 1. Use T3 `v0.1.13` or later, and turn on **Settings → Labs → Workflows**.
-2. Run `omt install` or `omt update`. A user install copies `omt.ts` into the T3 workflows folder (`T3CODE_WORKFLOWS`, or `~/.t3/workflows`). `omt doctor` shows the file and whether Workflows is on.
-3. Turn on the profile switch in `.omt3/config.jsonc` (or the user config):
+2. Run `omt install` or `omt update`. A user install copies `omt.ts` into the T3 workflows folder (`T3CODE_WORKFLOWS`, or `~/.t3/workflows`). A project install does not copy it, so also run `omt install` once, or `npx oh-my-t3 install` with a one-shot runner.
+3. Run `omt doctor`, or `omt doctor --project`. Its `workflows` line is `FAIL` while the file is missing or Workflows is off, and `PASS` when both are in place.
 
-```jsonc
-{ "profiles": { "normal": { "t3Workflow": true } } }
-```
+The profile switch `t3Workflow` of earlier releases is retired. A config that still sets it loads with a warning, and `omt update` removes it.
 
-Every profile extends `normal`, so this line turns it on for `prototype` and your own profiles too.
-
-With the switch on:
+In the runs:
 
 - `omt-ulw` commits the build, then starts the workflow `omt-ulw` for steps 8 to 11. The reviewer from the other family works in its own worktree from the build commit and commits its fixes there. QA runs every check on that commit. When a check fails, the reviewer fixes it, and QA runs the failed checks again, at most 2 times.
-- `omt-code-review` starts the workflow `omt-code-review` for its 1 to 4 reviewers, in parallel, and the oracle. The reviewers report only, and the workflow asks you nothing. It ends with a short report: each problem in one sentence, where it is, and its fix. The thread that started the run gets the report and offers you the fix loop in the chat, as without workflows.
+- `omt-code-review` starts the workflow `omt-code-review` for its 1 to 4 reviewers, in parallel, and the oracle. The reviewers report only, and the workflow asks you nothing. It ends with a short report: each problem in one sentence, where it is, and its fix. The thread that started the run gets the report and offers you the fix loop in the chat.
 - The models come from omt's roles, with the same fallbacks and the same cross-family rule.
 - The QA agents of all `omt-ulw` runs share one place in the pool `omt-qa` on the server. Runs that wait for the place show as **Queued**. A paused or cancelled run gives up its place while its agent finishes stopping.
 - Each run ends by sending a message to the thread that started it. The thread then merges the fixes with a fast-forward, applies its own judgment to the findings, and opens the draft PR, because a workflow cannot open one.
 
-When Workflows is off, or `t3 workflow start` fails, the skill prints one line and runs the steps in the thread. Follow each run on the T3 Workflows page, or with `t3 workflow show <run>`.
+When Workflows is off, or `t3 workflow start` fails, the skill prints one line that says how to turn on Workflows, and stops. A run that stops or is cancelled sends its reason to the thread, and the thread asks you whether to start a new run. Follow each run on the T3 Workflows page, or with `t3 workflow show <run>`.
 
 ### Find a run by its skill, thread, or PR
 
-Each run has a tag with its skill (`ulw`, `code-review`, or `climb`) and a subject. The subject is the thread that started the run. An `omt-code-review` run uses the thread's PR when the thread has exactly one PR link and T3 reports which PR it is. T3 reports an open PR, and a PR that the thread linked the older way. For a closed or merged PR that T3 does not report, the subject stays the thread. The Workflows page shows the subject under the run and opens it beside the run. Use these commands to find runs by tag or subject.
+Each run has a tag with its skill (`ulw`, `code-review`, or `climb`) and a subject. The subject is the thread that started the run. An `omt-code-review` run of a PR has the PR as its subject, so the PR's page in T3 lists the run. When T3 cannot read the PR, the subject is the PR's URL, and the PR's page does not list the run. Find it by its tag. The Workflows page shows the subject under the run and opens it beside the run. Use these commands to find runs by tag or subject.
 
 ```sh
 t3 workflow list --tag code-review
@@ -93,17 +89,17 @@ Open the page with **Open workflows** in the T3 command palette, then click a ru
 Only a climb asks you a question, when the score stops rising or the climb reaches its round limit. To answer it:
 
 1. Read the text under the question title. It says why the climb paused, and shows the scores and what the judges found.
-2. To check the change first, open the thread or the PR with the link buttons.
+2. To check the change first, open the thread with the subject chip in the header.
 3. To tell the change agent what to try, click **Add a reason** and write one sentence. The reason is optional.
 4. Click an answer. The run goes on.
 
-A climb question that gets no answer in 2 days counts as `stop`.
+A climb question that gets no answer in 2 days counts as `stop`. To list the open climb questions, run `t3 workflow questions --kind climb`.
 
 ## Climb to a target score
 
 `omt-climb` turns a goal into a score and repeats change, check, and score until every judge meets a target. Start it by name. Use it when a check gives a number but no pass: an eval with a pass count, a benchmark, a bundle size, or the look of a UI.
 
-It needs T3 Workflows (**Settings → Labs → Workflows**), and it ignores the `t3Workflow` switch. Without Workflows, it stops with one line that says how to turn it on. It has no steps that run in the thread. `omt doctor` reports whether Workflows is on.
+Like the other workflows, it needs T3 Workflows. Without Workflows, it stops with one line that says how to turn it on.
 
 1. The main thread asks you for the scorer, the target, the judges and their tiers, the gates (such as the test suite), and the round limit. Then it commits and starts the workflow `omt-climb`.
 2. A judge is a command that prints a number, or a `judge` agent that scores screenshots or outputs from 0 to 10 in each category. Agents see only letter labels, such as `A` and `B`, and never the target, the round, or earlier scores. The baseline (the start commit) and any competitor screenshots are scored in every round, and a judge's baseline score corrects its drift.
@@ -124,7 +120,7 @@ The skill does these steps in order:
 
 1. It reads and links the PR, and saves your branch for the return command. It checks out the PR only when a step needs it, and a checkout needs a clean working tree.
 2. It reads the project rules. A finding that breaks a written rule cites the file and line of the rule.
-3. Reviewers read the PR head commits. A diff under 200 changed lines gets 1 reviewer. A larger diff gets 2 to 4 reviewers, each with one group of files. Reviewers edit nothing.
+3. It starts the T3 workflow `omt-code-review`, whose reviewers read the PR head commits. A diff under 200 changed lines gets 1 reviewer. A larger diff gets 2 to 4 reviewers, each with one group of files. Reviewers edit nothing.
 4. It merges the findings. When the profile turns the oracle on, an oracle from the other model family checks them over the whole change. For a small diff, the one reviewer is the oracle.
 5. It writes the report: the findings by severity, the design files, and the command that returns you to your branch.
 6. It offers a fix loop. After your yes, the main thread makes the fixes, commits each one, and pushes them to the PR branch by [your git rules](#commit-push-and-open-a-pr).
@@ -166,7 +162,7 @@ The stress test replaces the `omt-grill` skill and its `grill` role, which are r
 
 Workers add no tests on their own. The plan lists each proposed test under `## Tests`, with its flow, its file, and the reason for it. You approve these lines when you approve the plan. An empty list means no new tests.
 
-The main thread writes only the approved tests while it builds. In the `normal` profile, it also proves that each new test can fail, in a private copy of the working tree. Then one qa task runs every verify command, the final checks, and the device flows. qa edits nothing and writes no tests.
+The main thread writes only the approved tests while it builds. In the `normal` profile, it also proves that each new test can fail, in a private copy of the working tree. Then the QA agent of the workflow `omt-ulw` runs every verify command, the final checks, and the device flows. QA edits nothing and writes no tests.
 
 ## Share builds between parallel workers
 

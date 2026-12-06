@@ -12,7 +12,7 @@ A climb turns a goal into a score and makes the score reach a target. You frame 
 
 ## Rules
 
-- A climb runs only as the T3 workflow. It has no in-thread steps. When T3 Workflows is off or `t3 workflow` fails, print one line, `omt-climb needs T3 Workflows: turn it on in T3 Settings → Labs → Workflows, then start omt-climb again (<first error line>)`, and stop.
+- A climb runs only as the T3 workflow. When T3 Workflows is off or `t3 workflow` fails, apply [Check T3 Workflows](../omt/references/t3-workflows.md#check-t3-workflows) and stop.
 - Judges are blind. The rubric names no target, no round, no earlier score, and no hint about which subject is the change.
 - Change the target, the round limit, or a judge only after the owner's yes.
 - In a design climb, model judges score screenshots of the running app. The owner still reviews `docs/design/`.
@@ -21,7 +21,7 @@ A climb turns a goal into a score and makes the score reach a target. You frame 
 
 ### 0. Check T3 Workflows
 
-Run `t3 workflow list --json`, and read `$T3CODE_THREAD_ID`. When the command fails or the variable is empty, apply the first rule and stop. Check your mode by [Your interaction mode](../omt/references/delegation.md#your-interaction-mode): a climb commits, so in `plan` mode ask the user to switch this thread to default mode. Then run the [branch check](../omt/references/delegation.md#branch-check).
+Run [Check T3 Workflows](../omt/references/t3-workflows.md#check-t3-workflows). Check your mode by [Your interaction mode](../omt/references/delegation.md#your-interaction-mode): a climb commits, so in `plan` mode ask the user to switch this thread to default mode. Then run the [branch check](../omt/references/delegation.md#branch-check).
 
 Done when: T3 Workflows answered, and you run in `default` mode on an up-to-date branch; or the user has the one line or the question.
 
@@ -49,7 +49,7 @@ Done when: the tree is clean, and the input file holds `head` from `git rev-pars
 
 ### 3. Start the run
 
-Make the key once for this launch: `omt-climb/<slug>/<head>/<date -u +%Y%m%dT%H%M%SZ>`. Reuse it only to retry this start; a new or changed input gets a new key. Run `t3 workflow start omt-climb --input "$(cat <file>)" --key <key>`. When it fails, apply the first rule and stop; when it names no workflow `omt-climb`, add that only a user install copies the workflow file: `omt install`, not `omt install --project`. Tell the owner the run id, that the Workflows page shows each round, and that a plateau or the round limit asks there. End your turn.
+Make the key once for this launch: `omt-climb/<slug>/<head>/<date -u +%Y%m%dT%H%M%SZ>`. Reuse it only to retry this start; a new or changed input gets a new key. Run `t3 workflow start omt-climb --input "$(cat <file>)" --key <key>`. When it fails, apply step 3 of [Start a run](../omt/references/t3-workflows.md#start-a-run). Tell the owner the run id, that the Workflows page shows each round, and that a plateau or the round limit asks there. End your turn.
 
 Done when: the run started and your turn ended.
 

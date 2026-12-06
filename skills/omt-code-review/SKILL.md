@@ -1,6 +1,6 @@
 ---
 name: omt-code-review
-description: Code review with subagents in T3 Code. Use when the user asks to review uncommitted changes, a branch, a commit, or a pull request. Accepts --profile. Runs report-only reviewers and an oracle, merges the findings, and offers fixes.
+description: Code review with subagents in T3 Code. Use when the user asks to review uncommitted changes, a branch, a commit, or a pull request. Accepts --profile. Runs report-only reviewers and an oracle as the T3 workflow omt-code-review, merges the findings, and offers fixes.
 metadata:
   internal: true
 ---
@@ -9,19 +9,19 @@ metadata:
 
 ## Rules
 
-- Each `review` and `oracle` task says `Report every finding with its fix. Change no files, and write none under FIXES.` and `You run in plan mode. Stay in it. Do not call ExitPlanMode and do not write a proposed plan. Put the result block in your final assistant message.` Its `delegateTask` sets `interactionMode` to `"plan"`, because the roles alone do not stop edits.
-- Dispatch as [Dispatching a child](../omt/references/delegation.md#dispatching-a-child) says, with the plan id `review-<slug>` and `--profile <profile>` in every `omt brief`.
+- The T3 workflow `omt-code-review` runs the reviewers and the oracle in plan mode, and tells them to report every finding with its fix and change no files.
+- Dispatch each other child as [Dispatching a child](../omt/references/delegation.md#dispatching-a-child) says, with the plan id `review-<slug>` and `--profile <profile>` in every `omt brief`.
 - You make every fix and write every approved test in the main thread.
 
 ## Steps
 
 ### 0. Check your mode
 
-Call `t3_thread_configure` with no arguments ([delegation.md](../omt/references/delegation.md#your-interaction-mode)). The driver of `modelSelection` is `<your family>`. In `plan` mode, dispatch only `review` and `oracle` children with `interactionMode: "plan"`, write no files, and put the merged findings in your final message. Fixes and a PR checkout need default mode.
+Call `t3_thread_configure` with no arguments ([delegation.md](../omt/references/delegation.md#your-interaction-mode)). The driver of `modelSelection` is `<your family>`. In `plan` mode, write no files, and put the merged findings in your final message. Fixes and a PR checkout need default mode. Then run [Check T3 Workflows](../omt/references/t3-workflows.md#check-t3-workflows).
 
 Read `profile` and `workflow.review` from `omt profile show [<name>] --json`, with the run's `--profile <name>` when given.
 
-Done when: you know your mode, family, and profile.
+Done when: you know your mode, family, and profile, and T3 Workflows answered; or the owner has the one line.
 
 ### 1. Pick the target
 
@@ -44,15 +44,13 @@ Group files by directory, in groups of similar size. With `review.families: both
 
 Done when: each changed file outside `docs/design/` is in exactly one group.
 
-### 3. Dispatch the reviewers
+### 3. Start the review run
 
-With `t3Workflow` on, run steps 3 and 5 as a T3 workflow by [t3-workflows.md](../omt/references/t3-workflows.md), then go to step 4.
+Start the T3 workflow `omt-code-review` by [t3-workflows.md](../omt/references/t3-workflows.md#omt-code-review-input). It runs the reviewers of each group in parallel, then the oracle of step 5. Each group's `task` holds the group's diff command and its paths. Round 1 sets `against` only for `review.families: both`, by step 2, because the author is unknown. For a PR, set `pr` to the PR URL. Set `profile` to the run's `--profile`.
 
-Per group, run `omt brief review ... --plan review-<slug> --unit G<k> --round <n> --profile <profile> --save --json`; a small-shape oracle uses `omt brief oracle --unit oracle`. Each task holds the group's diff command, the change's intent, and the report-only lines. Round 1 passes no `--against`, because the author is unknown. Dispatch them together with `mode: "async"`.
+A round after fixes has 1 `review` group over all fixes of the round, with `"unit": "FIX"`, `"against": "<your family>"`, and no oracle. Its task gives each finding, its fix, and `git diff HEAD -- <fix paths>`. From round 2, `intent` also holds the earlier findings and your responses.
 
-A round after fixes dispatches 1 `review` child over all fixes of the round, with `--unit FIX --against <your family>`. Its task gives each finding, its fix, and `git diff HEAD -- <fix paths>`. From round 2, `--prior-file` carries the earlier findings and your responses.
-
-Done when: every group, or the fix review, has a verdict.
+Done when: the run's message came, and every group, or the fix review, has a verdict in `run.result`; or the owner has the one line.
 
 ### 4. Merge
 
@@ -62,9 +60,9 @@ Done when: one list exists, sorted by severity.
 
 ### 5. Oracle pass
 
-In the large shape with `review.oracle: on`, dispatch 1 `oracle` with `--unit oracle --against <family>` and `mode: "wait"`, where `<family>` ran most reviews of the round, or is `<your family>` on a tie. Give it the merged findings and the whole diff without `docs/design/`. It confirms or refutes each finding, with evidence, and reports misses.
+In the large shape with `review.oracle: on`, the run of step 3 runs the oracle after the reviewers. Set the input's `oracle` to the family that ran most reviews of the round, or to `<your family>` on a tie. It falls back to the same family when needed. The oracle gets the reviewers' findings and the whole diff without `docs/design/`. It confirms or refutes each finding, with evidence, and reports misses.
 
-Done when: the oracle's verdict is merged, or the step is skipped.
+Done when: the oracle's verdict in `result.oracle` is merged, or the step is skipped.
 
 ### 6. Report and fix loop
 

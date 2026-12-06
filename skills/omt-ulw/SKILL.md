@@ -1,6 +1,6 @@
 ---
 name: omt-ulw
-description: ulw / ultrawork in T3 Code. Use when the user says ulw or ultrawork, or asks to build, fix, or ship something with subagents in a T3 thread. The main thread explores, asks, plans, and builds; one review child and one QA child check the work before it reports done with evidence.
+description: ulw / ultrawork in T3 Code. Use when the user says ulw or ultrawork, or asks to build, fix, or ship something with subagents in a T3 thread. The main thread explores, asks, plans, and builds; the T3 workflow omt-ulw reviews and tests the work before it reports done with evidence.
 metadata:
   internal: true
 ---
@@ -9,23 +9,23 @@ metadata:
 
 ## Contract
 
-Run the full flow for every task, however small. A small task gets a LIGHT run, not a shortcut. You explore, plan, build, write the planned tests, and fix; one review child (step 8) and one QA child (step 10) check the work, as `build.review` and `build.oracle` allow. A LIGHT run skips only the plan review and the plan approval. Done means a check that can fail ran and passed; a child's claim is not done ([results.md](../omt/references/results.md#a-claim-is-not-evidence)). Dispatch each child by [Dispatching a child](../omt/references/delegation.md#dispatching-a-child).
+Run the full flow for every task, however small. A small task gets a LIGHT run, not a shortcut. You explore, plan, build, write the planned tests, and fix; the review agent and the QA agent of the T3 workflow `omt-ulw` (steps 8 to 11) check the work, as `build.review` and `build.oracle` allow. A LIGHT run skips only the plan review and the plan approval. Done means a check that can fail ran and passed; an agent's claim is not done ([results.md](../omt/references/results.md#a-claim-is-not-evidence)). Dispatch each other child by [Dispatching a child](../omt/references/delegation.md#dispatching-a-child).
 
 ## Rules
 
-- End your turn only for the owner (a question batch, a plan approval, or the report) or to wait for a child by [Waiting](../omt/references/delegation.md#waiting).
+- End your turn only for the owner (a question batch, a plan approval, or the report), to wait for a child by [Waiting](../omt/references/delegation.md#waiting), or to wait for the message of a workflow run.
 - One brief per child. Each brief stands alone ([brief.md](../omt/references/brief.md)).
 - Read only the part of a child's result that your next action needs.
 - Tick plan items only with `omt plan mark <slug> <id> <done|open|blocked>`.
-- After a context reset, read `omt plan status <slug>`, the `task_status` of the run's children, and the profile before you act.
+- After a context reset, read `omt plan status <slug>`, the `task_status` of the run's children, `t3 workflow list --tag ulw --subject $T3CODE_THREAD_ID`, and the profile before you act.
 
 ## Steps
 
 ### 0. Check your mode
 
-Check your mode and family by [Your interaction mode](../omt/references/delegation.md#your-interaction-mode). Ultrawork edits files, so in `plan` mode ask the user to switch this thread to default mode, or offer `omt-plan` to deliver a plan in your final message. Then run the [branch check](../omt/references/delegation.md#branch-check). On the first run in a project, follow [Worktree setup](../omt/references/delegation.md#worktree-setup).
+Check your mode and family by [Your interaction mode](../omt/references/delegation.md#your-interaction-mode). Ultrawork edits files, so in `plan` mode ask the user to switch this thread to default mode, or offer `omt-plan` to deliver a plan in your final message. Then run [Check T3 Workflows](../omt/references/t3-workflows.md#check-t3-workflows) and the [branch check](../omt/references/delegation.md#branch-check). On the first run in a project, follow [Worktree setup](../omt/references/delegation.md#worktree-setup).
 
-Done when: you run in `default` mode, or the user has the question.
+Done when: you run in `default` mode and T3 Workflows answered, or the user has the question or the one line.
 
 ### 1. Question or goal
 
@@ -97,58 +97,57 @@ Run each shared build or test command by [Shared builds](../omt/references/deleg
 
 Done when: every unit is marked done and its verify command passed in your own run.
 
-### 8. Review
+### 8. Start the review and QA run
 
-With `t3Workflow` on, run steps 8 to 11 as a T3 workflow by [t3-workflows.md](../omt/references/t3-workflows.md), then go to step 12.
+Start the T3 workflow `omt-ulw` by [t3-workflows.md](../omt/references/t3-workflows.md#omt-ulw-input). Set `review` in its input:
 
-- When `build.oracle` requires the oracle for the tier, the review child uses the `oracle` role, also when `build.review` is `off`, with `--unit F2`.
-- Otherwise it uses the `review` role with `--unit REVIEW`.
-- With `build.review: off` and no required oracle, skip this step and step 9.
+- `oracle` when `build.oracle` requires the oracle for the tier, also when `build.review` is `off`.
+- `review` otherwise.
+- `off` with `build.review: off` and no required oracle. The run then has only QA.
 
-Write the context to a temp file and pass it with `--context-file`: the objective, the done conditions, the plan `## Summary`, and the scope paths. Leave `docs/design/` out of the scope paths: the owner reviews designs, not a model. For a `ui` unit, apply the [design exclusion](#10-qa) too.
+Fill the rest of the input:
 
-The task tells the reviewer to read `git status --porcelain` and `git diff HEAD` of the scope paths and every untracked file, to fix each local finding itself (a clear fix inside the changed files that agrees with the plan Summary), to report every other finding, and to list its fixes under `FIXES`. A `read-only` reviewer reports every finding with its fix instead.
+- `context`: the objective, the done conditions, and the plan `## Summary`.
+- `scope`: the scope paths without `docs/design/`, because the owner reviews designs, not a model.
+- `checks`: every verify command of the plan and each final check with a command.
+- `flows`: the device flows, each with its steps and expected result, by [Verification and devices](../omt/references/delegation.md#verification-and-devices).
 
-Before you dispatch, stage your work with `git add -A -- <scope paths>`, so that the reviewer's fixes stay unstaged. Pass `--against <your family> --strict`, and from round 2 every prior finding with its response in `--prior-file`. Use `mode: "wait"`.
+Design exclusion: for a `ui` unit, leave every check that compares the result with the design out of `checks` and `flows`. QA checks behavior, not looks.
 
-Review and QA never run at the same time, because the reviewer edits files.
+The reviewer, from the other model family, fixes each local finding in its own worktree and reports the rest. QA then runs every check on the reviewer's commit. After a failed check, the reviewer fixes it, and QA runs the failed checks again, at most twice.
 
-Done when: the review child returned a result block, or this step is skipped.
+Done when: the run started and your turn ended, or the owner has the one line of [Check T3 Workflows](../omt/references/t3-workflows.md#check-t3-workflows).
 
-### 9. Read the fix diff and fix
+### 9. Merge the run and judge the findings
 
-Read the reviewer's unstaged fix diff (`git diff` and `git status --porcelain` of the scope paths) before QA starts, then stage it. Undo a fix that you disprove, and say why in the next `--prior-file`.
+When the run's message comes, read `run.result` as [Start a run](../omt/references/t3-workflows.md#start-a-run) says. When `result.head` differs from your `HEAD`, run `git merge --ff-only <result.head>`, or `git merge <result.head>` when that fails. Read the fix diff, `git diff <head of the run's input>..<result.head>`. Undo a fix that you disprove, and say why in the `context` of the next run.
 
-Keep a finding that breaks a done condition, a plan requirement, or correctness for inputs that the plan covers. Drop a style preference, a state that the plan rules out, and a missing test that the plan does not name. Never drop a finding because it is rare. Record each dropped finding with its reason under `Log` and in the next `--prior-file`.
+Keep a finding of `result.review.findings` that breaks a done condition, a plan requirement, or correctness for inputs that the plan covers. Drop a style preference, a state that the plan rules out, and a missing test that the plan does not name. Never drop a finding because it is rare. Record each dropped finding with its reason under `Log` and in the `context` of the next run.
 
 Fix each kept finding yourself, and run the verify commands of the units that the fix touches.
 
-- `BLOCK` for a wrong approach, or a finding whose fix changes the plan: mark the unit `blocked`, then re-plan it (step 5) or ask the owner.
-- With `build.review: every-round`, run step 8 again with the next `--round`, until it returns `APPROVE` or the run reaches `maxReviewRounds`. With `first-round`, run no second review.
+- `blocked` (a `BLOCK` for a wrong approach, or a finding whose fix changes the plan): mark the unit `blocked`, then re-plan it (step 5) or ask the owner.
+- After you change code, commit it and start the workflow again with the next `round` and the new `head`. With `build.review: every-round`, set `review` by step 8, until the reviewer returns `APPROVE` or the run reaches `maxReviewRounds`. With `first-round`, set `review` to `off`.
 - When findings stay open after the last review, ask the owner.
 - With the oracle, mark `F2` done when it returns `APPROVE`, or when you drop every finding of the last oracle round.
 
-Done when: every kept finding is fixed or is with the owner, and you read every fix diff of the reviewer.
+Done when: every kept finding is fixed or is with the owner, and you read every fix diff of the run.
 
-### 10. QA
+### 10. Read the QA result
 
-Dispatch one `qa` child with `--unit QA` and `mode: "wait"`. Give it every verify command of the plan, the final checks with a command, and the device flows, each with its steps and expected result. Name the scope paths as the code under test. Route device checks by [Verification and devices](../omt/references/delegation.md#verification-and-devices).
+Read the `checks` of each QA run in `result.qaHistory`, because a re-run tests only the failed checks: only the exit code of each check and the last lines of each failed log. With `verified`, mark each `D` and `F` item done after its command passed in a QA run, and name that run's `head` in the report.
 
-Design exclusion: for a `ui` unit, leave `docs/design/` and every check that compares the result with the design out of the QA and review tasks. QA checks behavior, not looks.
+Done when: the outcome of the last run is `verified`, or step 11 has the failures.
 
-Read only the exit code of each `CHECKS` line and the last lines of each failed log. Mark each `D` and `F` item done after its command passed in the QA run.
+### 11. Failed checks
 
-Done when: the QA result is recorded and every check passed, or step 11 has the failures.
-
-### 11. Fix failed checks
-
-For each failed check, find the cause in its log, fix it yourself, and run the check yourself. Then dispatch QA again for only the failed checks, with the next `--round`. A failure outside the run's scope follows [Shared builds](../omt/references/delegation.md#shared-builds). After 2 QA re-runs, stop and ask the owner, with each failed command, its exit code, and its log path.
+With `checks-failed`, the reviewer already fixed the failed checks twice. Ask the owner, with each failed command, its exit code, and its log path. A failure outside the run's scope follows [Shared builds](../omt/references/delegation.md#shared-builds). After the owner answers, fix the cause yourself and start the workflow again with the next `round`, the new `head`, and `review: off`.
 
 Done when: every check passed in a QA run, or the owner has the failures.
 
 ### 12. Ship and report
 
-After every check passed, make one commit for the run with `omt git commit` (after a workflow, only for changes since its run), then push and open a draft PR with `pull_request_create` ([Git actions](../omt/references/delegation.md#git-actions)). Then follow [Pull requests](../omt/references/delegation.md#pull-requests).
+After every check passed, make one commit for the changes since the last workflow run with `omt git commit`, then push and open a draft PR with `pull_request_create` ([Git actions](../omt/references/delegation.md#git-actions)). Then follow [Pull requests](../omt/references/delegation.md#pull-requests).
 
 The report contains:
 

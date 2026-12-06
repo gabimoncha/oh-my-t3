@@ -1,26 +1,25 @@
 # T3 workflows
 
-Read this file when `omt profile show --json` prints `"t3Workflow": true`. Then T3 runs the fixed steps as a durable workflow, and you keep the judgment steps:
+T3 runs `omt-ulw` steps 8 to 11, `omt-code-review` steps 3 and 5, and every round of `omt-climb` as the durable workflow of the same name, from `omt.ts` in the T3 workflows folder. These steps have no in-thread path, and you start no child for them. You keep the judgment steps.
 
-- `omt-ulw` steps 8 to 11 (review, fixes, QA, QA re-runs) run as the workflow `omt-ulw`.
-- `omt-code-review` steps 3 to 5 (reviewers and oracle) run as the workflow `omt-code-review`.
+## Check T3 Workflows
 
-The workflow agents run in their own threads. You start no child for these steps.
+Run `t3 workflow list --json`, and read `$T3CODE_THREAD_ID`. When the command fails or the variable is empty, print one line and stop:
 
-`omt-climb` runs only as the workflow `omt-climb`, whatever `t3Workflow` says, and has no in-thread steps. Its skill gives the start and the stop rule; [its input](#omt-climb-input) is below.
+`<skill> needs T3 Workflows: turn it on in T3 Settings → Labs → Workflows, then run <skill> again (<first error line>)`
+
+Done when: the command printed JSON and the variable is set, or the owner has the one line.
 
 ## Start a run
 
-1. Write the input JSON of [omt-ulw](#omt-ulw-input) or [omt-code-review](#omt-code-review-input) to a temp file.
+1. Write the input JSON to a `mktemp` file. In `plan` mode, pass the JSON in single quotes to `--input` instead.
 2. Run `t3 workflow start <workflow> --input "$(cat <file>)" --key <key>`.
-3. When step 2 fails, or `$T3CODE_THREAD_ID` is empty, print one line, `t3 workflow unavailable: <first error line>; running the steps in this thread`, and run the in-thread steps.
-4. Tell the owner the run id and that the Workflows page shows it. End your turn.
+3. When step 2 fails, print the one line above and stop. When the error names no workflow `omt-<name>`, add that only `omt install` (a user install) copies the workflow file.
+4. Tell the owner the run id. End your turn.
 
-The run's last step sends a message to this thread, `omt-<name> workflow run <id> ...`. A run that stops or is cancelled sends one too. Then run `t3 workflow show <id> --json` and read `run.result`.
+The run's last step sends this thread a message, `omt-<name> workflow run <id> ...`, also when it stops or is cancelled. It can come before T3 saves the result: read `t3 workflow show <id> --json` every few seconds until the run is `completed` with a `result`, or `stopped`, `cancelled`, or `skipped`. After 5 minutes, report it late. For a stopped or cancelled run, give the owner the reason, and ask whether to start a new run. A paused run sends nothing. After a context reset, find the runs with `t3 workflow list --tag <ulw | code-review | climb>`.
 
-To find the run, use the skill tag, the subject, or the run id.
-
-Done when: the run started and your turn ended, or the in-thread steps run.
+Done when: the run started and your turn ended, or the owner has the one line.
 
 ## omt-ulw input
 
@@ -44,13 +43,9 @@ Before the run, commit the build with `omt git commit -m "<message>" --plan <slu
 }
 ```
 
-The reviewer fixes and commits in its worktree. QA checks that commit in its own worktree. With `T3.within`, QA shares one place in the server-wide `omt-qa` pool. After a failed check, the reviewer fixes it and QA retries, at most twice. The workflow opens no PR.
+QA holds the one place of the server-wide pool `omt-qa`, so one QA agent runs at a time on this machine. The workflow opens no PR. From round 2, add each earlier finding with your response to the end of `context`.
 
-When the message comes:
-
-1. When `result.head` differs from your `HEAD`, run `git merge --ff-only <result.head>`. When that fails, run `git merge <result.head>`.
-2. Apply step 9 to `result.review.findings`. When you change code, run the workflow again with the next `round`, the new `head`, and `review` set to `off` with `build.review: first-round`.
-3. `verified`: mark each `D` and `F` item done from `result.qa.checks`, then go to step 12. `checks-failed`: ask the owner with each failed command, exit code, and log. `blocked`: follow the `BLOCK` rule of step 9.
+`result` holds `outcome` (`verified`, `checks-failed`, or `blocked`), `head`, `review` (the verdict, `findings`, and `fixes`), `fixes`, `qa` (the last run), `qaRuns`, and `qaHistory` (every run with its commit). When the message comes, go to `omt-ulw` step 9.
 
 ## omt-code-review input
 
@@ -65,17 +60,19 @@ Start it after step 2. Key: `omt-code-review/<slug>/r<round>`.
   "intent": "<what the change does, and the rule files of a PR>",
   "groups": [{ "unit": "G1", "role": "review", "task": "<diff command, paths, intent>", "against": "" }],
   "oracle": "<your driver, or null>",
-  "fixLoop": true,
+  "pr": "<the PR URL, or empty>",
+  "profile": "<the run's --profile, or empty>",
   "thread": "<$T3CODE_THREAD_ID>",
-  "omt": ["omt"]
+  "omt": ["<omt, or the omt paths --shim path when that file exists>"]
 }
 ```
 
 - The small shape is one group with `"unit": "oracle"` and `"role": "oracle"` when `review.oracle` is `on`. Then `oracle` is `null`.
 - The large shape has one `review` group per file group, and `oracle` is your driver when `review.oracle` is `on`.
-- With `review.families: both`, set each group's `against` and `unit` as step 2 says.
-- `fixLoop` is `true` with `review.fixLoop: offer`. The workflow asks nobody: `result.fix` is always `not asked`, and you run the fix loop of step 6 in this thread.
-- Reviewers run in plan mode and read the change with `git -C <checkout>`, so uncommitted changes count.
+- With `review.families: both`, set each group's `against` and `unit` as step 2 says, and `"strict": true`.
+- From round 2, add the earlier findings and your responses to `intent`.
+- `pr` makes the PR the run's subject. Without it, the subject is this thread.
+- Reviewers run in plan mode and read the change with `git -C <checkout>`, so uncommitted changes count. You run the fix loop of step 6 in this thread.
 
 When the message comes, it holds a short report of the findings. Merge `result.groups` and `result.oracle` by step 4, report by step 6, and offer the fix loop there. The fix review is the next round with one `FIX` group, `"against": "<your driver>"`, and no oracle.
 
@@ -113,6 +110,6 @@ Start it after `omt-climb` step 2. Key: `omt-climb/<slug>/<head>/<UTC time of th
 - Round 1 runs the gates and the capture in `checkout` at `head`, and its capture is the baseline. Each round first checks that its checkout is at its commit with no uncommitted change to a tracked file. Later rounds run them in the change agent's worktree.
 - Each round copies the files of `current`, `baseline`, and each reference to `<evidence>/climb-<key>/<label>-<k>.<ext>` under a random key and shuffled letter labels. The baseline score corrects each judge's drift.
 - One agent thread of the `change` role makes every change from the judges' findings and commits it in its own worktree. It fixes a failed gate at most twice per round; then the run stops.
-- At a plateau or round limit, the run asks the owner to `stop`, `raise limit`, or `change approach`. The last two allow 5 more rounds or more and restart the plateau window. The owner's optional reason goes to the change agent.
+- At a plateau or round limit, the run asks the owner to `stop`, `raise limit`, or `change approach`. The last two allow 5 more rounds or more and restart the plateau window. The owner's optional reason goes to the change agent. The question has the kind `climb`, so `t3 workflow questions --kind climb` lists the open ones.
 
-The wake message can come before T3 saves the result, so `omt-climb` step 4 reads `t3 workflow show <id> --json` again every few seconds, for at most 5 minutes, until the run is `completed` with a result or is `stopped`, `cancelled`, or `skipped`. `result` holds `outcome` (`met`, `plateau`, or `limit`), `round`, `reason`, `head`, the Markdown `table`, `scores`, `changes`, and `declined`.
+`result` holds `outcome` (`met`, `plateau`, or `limit`), `round`, `reason`, `head`, the Markdown `table`, `scores`, `changes`, and `declined`.

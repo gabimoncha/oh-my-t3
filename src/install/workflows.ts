@@ -26,6 +26,7 @@ export interface WorkflowStep {
 export interface WorkflowPlan {
   dir: string;
   skipped?: string; // why the install writes no workflow file
+  blocked?: boolean; // the skip needs a fix from the user, not only a first start of T3 Code
   steps: WorkflowStep[];
 }
 
@@ -56,6 +57,8 @@ export type WorkflowsState = { state: "on" | "off" | "unknown"; message: string;
 
 const UNFINISHED = new Set(["running", "waiting", "paused"]);
 
+export const WORKFLOWS_OFF = "T3 Workflows is off, and omt needs it; turn it on in T3 Settings → Labs → Workflows";
+
 // Asks the T3 server through the t3 CLI whether workflows are on, and counts the unfinished runs of each
 // workflow. OMT_T3 names another t3 command.
 export function t3Workflows(ctx: Pick<CliContext, "env" | "cwd">): WorkflowsState {
@@ -73,7 +76,7 @@ export function t3Workflows(ctx: Pick<CliContext, "env" | "cwd">): WorkflowsStat
   }
   const output = `${result.stderr ?? ""}${result.stdout ?? ""}`;
   if (result.status !== 0) {
-    if (/Workflows are off/.test(output)) return { state: "off", message: "T3 Workflows is off, and omt-climb needs it; turn it on in T3 Settings → Labs → Workflows", unfinished };
+    if (/Workflows are off/.test(output)) return { state: "off", message: WORKFLOWS_OFF, unfinished };
     return { state: "unknown", message: `${command} workflow list failed: ${output.trim().split("\n")[0] ?? `exit ${String(result.status)}`}`, unfinished };
   }
   try {
@@ -110,6 +113,7 @@ export async function planWorkflows(ctx: CliContext, recorded: ManifestFile[] | 
   }
   if ((await lstatIfExists(dir))?.isFile() === true) {
     plan.skipped = `T3CODE_WORKFLOWS names the file ${dir}, not a folder`;
+    plan.blocked = true;
     return plan;
   }
   let state: WorkflowsState | undefined;

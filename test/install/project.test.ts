@@ -568,15 +568,16 @@ test("a reinstall leaves an edited .omt3/.gitignore alone", async () => {
   assert.equal(readFileSync(join(f.project, ".omt3", ".gitignore"), "utf8"), `${OLD_GITIGNORE}mine\n`);
 });
 
-test("doctor --project checks the shim and the exclude block, and skips path and homes", async () => {
+test("doctor --project checks the shim, the exclude block, and T3 workflows, and skips path and homes", async () => {
   const f = projectFixture();
   const empty = await doctor(f, ["--project"]);
   assert.deepEqual(
     empty.report.checks.map((c) => c.id),
-    ["runtime", "config", "defaults", "harnesses", "skills", "links", "shim", "exclude", "t3", "worktree"],
+    ["runtime", "config", "defaults", "harnesses", "skills", "links", "shim", "exclude", "t3", "workflows", "worktree"],
   );
   assert.equal(empty.get("shim").status, "WARN");
   assert.equal(empty.get("exclude").status, "WARN");
+  assert.equal(empty.get("workflows").message, "the omt CLI has no bundled workflow files");
 
   await f.runOk(["install", "--project", "--yes"]);
   const ok = await doctor(f, ["--project"]);

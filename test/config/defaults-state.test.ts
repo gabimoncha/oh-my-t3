@@ -67,7 +67,7 @@ test("doctor removes every retired key without a prompt and keeps comments, over
     "  },",
     '  "limits": { "maxReviewRounds": 2, "maxTasksPerRun": 5 },',
     '  "profiles": {',
-    '    "normal": { "workflow": { "review": { "guardrails": "propose" } } },',
+    '    "normal": { "t3Workflow": true, "workflow": { "review": { "guardrails": "propose" } } },',
     '    "prototype": { "workflow": { "review": {',
     "      // Keep this note.",
     '      "guardrails": "off"',
@@ -82,6 +82,7 @@ test("doctor removes every retired key without a prompt and keeps comments, over
     "roles.guardrail",
     "roles.grill",
     "limits.maxTasksPerRun",
+    "profiles.normal.t3Workflow",
     "profiles.normal.workflow.review.guardrails",
     "profiles.prototype.workflow.review.guardrails",
     "profiles.prototype.workflow.git",
@@ -92,7 +93,7 @@ test("doctor removes every retired key without a prompt and keeps comments, over
   const after = readFileSync(config, "utf8");
   assert.match(after, /Keep this override/);
   assert.match(after, /Keep this note/);
-  assert.doesNotMatch(after, /guardrail|grill|maxTasksPerRun|"normal"|"git"/);
+  assert.doesNotMatch(after, /guardrail|grill|maxTasksPerRun|t3Workflow|"normal"|"git"/);
   const loaded = await loadConfig(ctx);
   assert.deepEqual(loaded.issues, []);
   assert.equal(loaded.config.limits.maxReviewRounds, 2);

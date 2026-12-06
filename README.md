@@ -6,7 +6,7 @@
 
 [Website](https://omt3.dev) · [Install](#install) · [Docs](docs/README.md)
 
-oh-my-t3 adds plans, roles, task briefs, and review loops to the agents that you run in [T3 Code](https://t3.codes). You give the agent a goal, such as `$omt-ulw add OAuth to the API`. The agent reads the code, asks you its open questions, plans, and builds the change in its own thread. Then a child task from the other model family reviews the change, and another child task runs every check.
+oh-my-t3 adds plans, roles, task briefs, and review loops to the agents that you run in [T3 Code](https://t3.codes). You give the agent a goal, such as `$omt-ulw add OAuth to the API`. The agent reads the code, asks you its open questions, plans, and builds the change in its own thread. Then a T3 workflow runs an agent from the other model family that reviews the change, and another agent that runs every check.
 
 ## Names
 
@@ -38,15 +38,16 @@ npx oh-my-t3 --version
 bunx oh-my-t3 --version
 ```
 
-Then install omt into your project:
+Then turn on **Settings → Labs → Workflows** in T3, and install omt into your project. The first `omt install` copies the T3 workflow file, which every project needs:
 
 ```sh
+omt install
 cd /path/to/your-project
 omt install --project
 omt doctor --project
 ```
 
-The install lists the files that it will write and asks before it writes them. It hides these files from git. It also checks which harnesses you can run, Claude Code and Codex. When one is missing, the new config gets a `"harnesses"` key that skips the models of the missing harness. `doctor` must print no `FAIL` line.
+The install lists the files that it will write and asks before it writes them. It hides the project files from git. It also checks which harnesses you can run, Claude Code and Codex. When one is missing, the new config gets a `"harnesses"` key that skips the models of the missing harness. `doctor` must print no `FAIL` line.
 
 Restart the T3 agent sessions of the project. A running session does not load new skills.
 
@@ -104,15 +105,13 @@ If you do not know what to do next, or you want to change the setup, type `$omt-
 | `omt-design` | You want designs or mockups before UI work. |
 | `omt-code-review` | You want a review of uncommitted changes, a branch, a commit, or a pull request. It replaces `omt-review`. |
 | `omt-setup` | You want to know what omt can do, which skill to use, or what to do next, or you want omt set up, configured, or updated: the harnesses, the defaults, models, roles, or profiles. It asks before each write. |
-| `omt-climb` | You want a score raised to a target in rounds: an eval, a benchmark, or the look of a UI that judges score blind. It needs T3 Workflows. |
+| `omt-climb` | You want a score raised to a target in rounds: an eval, a benchmark, or the look of a UI that judges score blind. |
 
 The agent can start each skill itself, except `omt-climb`, which you start by name. For a question with no change, ask it in the thread: T3 answers it, or sends it to a `research` child.
 
 `omt-grill`, `omt-help`, `omt-loop`, `omt-research`, `omt-show`, `omt-swarm`, and the `omt` router were removed. `omt-plan` runs the stress test of `omt-grill`, and `omt-setup` answers the questions of `omt-help` and lists the workflows. `omt install` and `omt update` remove the old folders. The `omt` folder stays, without a workflow, because it holds the references that the other skills share.
 
-With T3 Workflows on (**Settings → Labs → Workflows**), the review and QA steps of `omt-ulw` and the reviewers of `omt-code-review` can run as durable T3 workflows. Turn it on with `"profiles": { "normal": { "t3Workflow": true } }` in `.omt3/config.jsonc`. `omt install` copies the workflow file into `~/.t3/workflows`. Without the switch, omt runs every step in the thread. See [Run the review and QA steps as T3 workflows](docs/workflows.md#run-the-review-and-qa-steps-as-t3-workflows).
-
-`omt-climb` runs only as a T3 workflow. Without T3 Workflows it stops and says how to turn it on. See [Climb to a target score](docs/workflows.md#climb-to-a-target-score).
+omt needs T3 Workflows. Turn on **Settings → Labs → Workflows** in T3. The review and QA steps of `omt-ulw`, the reviewers of `omt-code-review`, and every round of `omt-climb` run only as durable T3 workflows. `omt install` copies the workflow file into `~/.t3/workflows`, also when you run it once with `npx oh-my-t3 install`. `omt doctor` fails its `workflows` line until the file is in place and Workflows is on. Without Workflows, these skills stop and say how to turn it on. See [Run the review and QA steps as T3 workflows](docs/workflows.md#run-the-review-and-qa-steps-as-t3-workflows).
 
 A plan stays in `.omt3/` after context compaction and across sessions, so one plan can run for days. A profile in `.omt3/config.jsonc` can change the models, the checks, and the limits. See [Configure roles and profiles](docs/configuration.md), or ask `$omt-setup` to make the change.
 

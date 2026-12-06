@@ -13,7 +13,8 @@ const TARGETS: Record<string, number> = {
   "omt-code-review/SKILL.md": 1_100,
   "omt-code-review/pr-extras.md": 350,
   "omt-design/SKILL.md": 700,
-  "omt-setup/SKILL.md": 1_050,
+  // Raised from 1,050 for the required step that turns on T3 Workflows.
+  "omt-setup/SKILL.md": 1_120,
   "omt-climb/SKILL.md": 850,
   "omt/references/delegation.md": 1_600,
   "omt/references/roles.md": 500,

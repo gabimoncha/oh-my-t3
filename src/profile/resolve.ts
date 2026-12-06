@@ -9,7 +9,6 @@ export type ProfileSource = "argument" | "plan" | "config" | "default";
 export interface ResolvedProfile {
   name: string;
   source: ProfileSource;
-  t3Workflow: boolean;
   workflow: Workflow;
   limits: OmtConfig["limits"];
   roles: OmtConfig["roles"];
@@ -85,7 +84,6 @@ export function resolveProfile(config: OmtConfig, name: string): ResolvedProfile
   return {
     name,
     source: "argument",
-    t3Workflow: chain.reduce((on, entry) => entry.profile.t3Workflow ?? on, false),
     workflow: applied.profiles.normal!.workflow as Workflow,
     limits: applied.limits,
     roles: applied.roles,

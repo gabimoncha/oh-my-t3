@@ -269,10 +269,20 @@ async function checkT3(ctx: CliContext): Promise<DoctorCheck> {
     : check("t3", "WARN", `${path} does not exist; is T3 Code installed? (set T3CODE_HOME for a custom location)`);
 }
 
-// The T3 workflow files of a user install, and whether T3 runs them.
-async function checkWorkflows(ctx: CliContext, loaded: ScopeManifest): Promise<DoctorCheck> {
-  const plan = await planWorkflows(ctx, "manifest" in loaded ? loaded.manifest?.workflows : undefined);
-  if (plan.skipped !== undefined) return check("workflows", "INFO", `not installed: ${plan.skipped}`);
+// The T3 workflow files, and whether T3 runs them. The review, QA, and climb steps run only as T3 workflows,
+// so a missing file or Workflows that is off fails. Only a user install writes the files, so a project
+// install reads the user manifest.
+async function checkWorkflows(ctx: CliContext, scope: InstallScope, loaded: ScopeManifest): Promise<DoctorCheck> {
+  let recorded = "manifest" in loaded ? loaded.manifest?.workflows : undefined;
+  if (scope === "project") {
+    try {
+      recorded = (await loadScopeManifest(await scopePaths(ctx, "user"))).manifest?.workflows;
+    } catch {
+      recorded = undefined;
+    }
+  }
+  const plan = await planWorkflows(ctx, recorded);
+  if (plan.skipped !== undefined) return check("workflows", plan.blocked === true ? "FAIL" : "WARN", `not installed: ${plan.skipped}; omt needs T3 Workflows`);
   if (plan.steps.length === 0) return check("workflows", "INFO", "the omt CLI has no bundled workflow files");
   const groups: Record<string, string[]> = { missing: [], outdated: [], modified: [], unmanaged: [] };
   for (const step of plan.steps) {
@@ -284,10 +294,11 @@ async function checkWorkflows(ctx: CliContext, loaded: ScopeManifest): Promise<D
   const problems = Object.entries(groups)
     .filter(([, names]) => names.length > 0)
     .map(([kind, names]) => `${kind}: ${names.join(", ")}`);
-  if (problems.length > 0) return check("workflows", "WARN", `${problems.join("; ")} in ${plan.dir}; run omt install. ${state.message}`);
+  const status = state.state === "off" || (groups.missing?.length ?? 0) > 0 ? "FAIL" : problems.length > 0 || state.state === "unknown" ? "WARN" : "PASS";
+  if (problems.length > 0) return check("workflows", status, `${problems.join("; ")} in ${plan.dir}; run omt install. ${state.message}`);
   const installed = `${plan.steps.map((step) => step.name).join(", ")} installed in ${plan.dir}`;
-  const climb = state.state === "unknown" ? "; omt-climb needs T3 Workflows" : "";
-  return check("workflows", state.state === "on" ? "PASS" : "INFO", `${installed}; ${state.message}${climb}`);
+  const needed = state.state === "unknown" ? "; omt needs T3 Workflows" : "";
+  return check("workflows", status, `${installed}; ${state.message}${needed}`);
 }
 
 function expandHome(path: string, homedir: string): string {
@@ -450,11 +461,12 @@ export async function runDoctor(
       await checkShim(ctx, paths, loaded),
       await checkExclude(ctx, paths, loaded),
       await checkT3(ctx),
+      await checkWorkflows(ctx, scope, loaded),
       await worktreeSummary(ctx),
       ...await checkLeftovers(paths),
     );
   } else {
-    checks.push(await checkPath(ctx), await checkT3(ctx), await checkHomes(ctx, names), await checkWorkflows(ctx, loaded));
+    checks.push(await checkPath(ctx), await checkT3(ctx), await checkHomes(ctx, names), await checkWorkflows(ctx, scope, loaded));
   }
   if (caps !== undefined) {
     checks.push(checkRoles(resolveAll(loadedConfig.config, caps, undefined, loadedConfig.config.harnesses)));

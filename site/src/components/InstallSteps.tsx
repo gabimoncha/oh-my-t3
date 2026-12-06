@@ -35,13 +35,16 @@ function skillCommands(channel: Channel, scope: Scope): { comment?: string; line
   if (scope === "user") {
     return {
       lines: [`${omt} install`, `${omt} doctor`],
-      note: "For every project. A project then needs no install of its own.",
+      note:
+        channel === "once"
+          ? "Adds the T3 workflow file. Each project still needs its own install."
+          : "For every project. A project then needs no install of its own.",
     };
   }
   return {
     comment: "# in the folder of your project",
     lines: [`${omt} install --project`, `${omt} doctor --project`],
-    note: channel === "once" ? "A one-shot run can install into one project only." : "For this repository only.",
+    note: "For this repository only. Run the all-projects install once too, for the T3 workflow file.",
   };
 }
 
@@ -111,9 +114,7 @@ function Tabs<T extends string>({ label, tabs, value, onChange, copy, children }
 
 export function InstallSteps() {
   const [channel, setChannel] = useState<Channel>("bun");
-  const [chosenScope, setScope] = useState<Scope>("user");
-  // A one-shot run cannot install for the user: omt refuses a user install from the npx cache.
-  const scope = channel === "once" ? "project" : chosenScope;
+  const [scope, setScope] = useState<Scope>("user");
   const current = CHANNELS.find((item) => item.id === channel)!;
   const skills = skillCommands(channel, scope);
 
@@ -136,7 +137,7 @@ export function InstallSteps() {
         </h3>
         <Tabs
           label="Install scope"
-          tabs={SCOPES.map((item) => ({ ...item, disabled: channel === "once" && item.id === "user" }))}
+          tabs={SCOPES}
           value={scope}
           onChange={setScope}
           copy={skills.lines.join("\n")}
@@ -147,6 +148,14 @@ export function InstallSteps() {
           </pre>
         </Tabs>
         <p className="step-note">{skills.note}</p>
+      </li>
+      <li>
+        <h3>
+          <span className="step-no">3</span> Turn on T3 Workflows
+        </h3>
+        <p className="step-note">
+          In T3 Settings → Labs → Workflows. If you ran step 2 before you first opened T3 Code, run it again.
+        </p>
       </li>
     </ol>
   );

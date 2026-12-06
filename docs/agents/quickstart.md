@@ -4,7 +4,7 @@ Read this page when your user asks you to evaluate, install, or use oh-my-t3 (`o
 
 ## What omt is
 
-omt is a set of skills and a small CLI for agents that run in [T3 Code](https://t3.codes). A T3 thread that runs an omt skill becomes the main thread: it reads the code, asks the user its open questions, writes a plan, and builds the change itself. Then one role-routed T3 child task from the other model family reviews the change, and one child task runs every check. The CLI has no runtime dependencies and sends no telemetry. It contacts the npm registry only when you run `omt update`, or once a day in `omt install` and `omt doctor` after you set `update` in the user config. `omt update` runs the package manager or mise command of the channel that installed omt.
+omt is a set of skills and a small CLI for agents that run in [T3 Code](https://t3.codes). A T3 thread that runs an omt skill becomes the main thread: it reads the code, asks the user its open questions, writes a plan, and builds the change itself. Then a T3 workflow runs one role-routed agent from the other model family that reviews the change, and one agent that runs every check. The CLI has no runtime dependencies and sends no telemetry. It contacts the npm registry only when you run `omt update`, or once a day in `omt install` and `omt doctor` after you set `update` in the user config. `omt update` runs the package manager or mise command of the channel that installed omt.
 ## 1. Check the fit
 
 Check each requirement on the user's machine. Ask the user about the items that you cannot check yourself.
@@ -12,6 +12,7 @@ Check each requirement on the user's machine. Ask the user about the items that 
 | Requirement | How to check |
 | --- | --- |
 | The latest T3 Code release; omt is tested only on it. It is free for macOS, Windows, and Linux. Install it from https://t3.codes. | Ask the user, or look for `~/.t3/userdata/settings.json`. |
+| T3 Settings → Labs → Workflows turned on. omt needs it, and step 4 checks it. | Run `t3 workflow list --json`. It fails with `Workflows are off` while the setting is off. |
 | At least one provider signed in and enabled in T3 Settings, Providers: Claude Code (`claude auth login`), Codex with a ChatGPT sign-in, or both. | Run `claude auth status` or `codex login status` when the CLI is on `PATH`. Ask the user to confirm the provider is enabled in T3. |
 | One way to install and run omt: `mise`, Node.js 22 or later, or Bun 1.4.4 or later. The release binary that mise installs needs neither Node nor Bun. The `omt` command of the npm package needs Node. | `mise --version`, `node --version`, `bun --version` |
 | git. | `git --version` |
@@ -148,6 +149,7 @@ PASS  links      7 links in <project>/.claude/skills
 PASS  shim       <project>/.omt3/bin/omt
 PASS  exclude    omt block in <project>/.git/info/exclude
 PASS  t3         <home>/.t3/userdata/settings.json
+FAIL  workflows  missing: omt.ts in <home>/.t3/workflows; run omt install. T3 Workflows is off, and omt needs it; ...
 PASS  worktree   <project>: the setup script "Setup" runs node .t3/omt-worktree-setup.mjs; ...
 ```
 
@@ -169,7 +171,22 @@ Check: this command prints the `PASS  skills` line:
 .omt3/bin/omt doctor --project | grep -E '^PASS +skills '
 ```
 
-Also check that doctor prints no `FAIL` line, and that `git status --short` shows no new files from the install. A dev-dependency install shows `package.json` and the lockfile as changed. These changes come from step 3, not from the project install.
+Also check that doctor prints no `FAIL` line other than `workflows`, and that `git status --short` shows no new files from the install. A dev-dependency install shows `package.json` and the lockfile as changed. These changes come from step 3, not from the project install. The next step fixes the `workflows` line.
+
+### Turn on T3 Workflows
+
+This step is required. omt runs its review, QA, and climb steps only as T3 workflows, from the file `omt.ts` in the T3 workflows folder (`~/.t3/workflows`). Only a global install writes that file, also for a project install.
+
+1. Ask the user to turn on T3 Settings → Labs → Workflows. The user changes this setting; leave the T3 settings file as it is.
+2. Show the plan of the global install, with the command before `install` from the table above, such as `npx oh-my-t3`:
+
+   ```sh
+   omt install --dry-run
+   ```
+
+3. After the user agrees, run `omt install --yes`. The plan lists `create   omt.ts` under `T3 workflows`.
+
+Check: `.omt3/bin/omt doctor --project` prints `PASS  workflows  omt.ts installed in <home>/.t3/workflows; T3 Workflows is on`. A `FAIL  workflows` line that says `T3 Workflows is off` means that the setting is still off. Do not report the install as complete until the line is `PASS`.
 
 ### Check the worktree setup
 
@@ -290,6 +307,8 @@ In these steps, `omt` means the command of the install. With a project install, 
    ```
 
    Check: the command prints `PASS  skills     7 skills installed in <folder>`. If it prints nothing, run the doctor command without the pipe, and do the fix that its `skills` line prints.
+
+   Also read the `workflows` line. A one-shot runner updates only the project, so after a one-shot update the line can say `outdated: omt.ts`. Then run the global install again with the new version, such as `npx oh-my-t3@<version> install`, after the user agrees.
 
 4. Review the defaults changes. `omt update` and `--skills-only` show the difference and ask before accepting it. `--yes` also accepts the current defaults, so get approval for that before you pass it.
 
