@@ -70,7 +70,7 @@ omt keeps only what T3 workflows lack: the role routing with its fallbacks and t
 
 The workflow keeps omt's rules. A step runs `omt brief --workflow --json`, so the role briefs, the routing, and the cross-family rule stay in the CLI, and `agent.try` walks the fallbacks. Agents return typed results instead of result blocks. The edit agents work in worktrees from the committed build, because a workflow agent cannot share the main thread's checkout: the reviewer commits its fixes on its worktree branch, QA tests that commit, and the main thread merges it with a fast-forward. Report-only reviewers stay in plan mode and read the main thread's checkout with `git -C`, so a review of uncommitted changes needs no commit.
 
-T3 does not wake the thread that started a run, so each run ends with a step that sends the result to that thread with `t3 thread send`, and `onEnd` sends a message when a run stops or is cancelled. A workflow cannot open a PR, so the main thread opens it after the message. When T3 Workflows is off, or `t3 workflow start` fails, the skill prints one line that says how to turn on Workflows, and stops.
+T3 does not wake the thread that started a run, so each run ends with a step that sends the result to that thread with `t3 thread send`, and `onEnd` sends a message when a run stops or is cancelled. T3's workflow API has no call that opens a PR, so for `omt-ulw` the main thread opens it after the message. `omt-fix` has no main thread, so its worker thread calls `pull_request_create`. When T3 Workflows is off, or `t3 workflow start` fails, the skill prints one line that says how to turn on Workflows, and stops.
 
 ### A climb runs only as a T3 workflow
 
@@ -81,6 +81,14 @@ T3 does not wake the thread that started a run, so each run ends with a step tha
 A first version (PR #31) kept the scores in a `.climb.json` file, with a lock for parallel judges, a parser for score text, and steps to resume after a context reset. T3 Workflows already does each of these: it stores each step's result, runs agents in parallel, returns typed results, and resumes a run after a restart. omt keeps only what T3 lacks: the `judge` role and its brief, and the climb rules. So the owner chose to run a climb only as a workflow, with no in-thread path. Without T3 Workflows, `omt-climb` stops and says how to turn it on. It adds no omt config key, because the T3 setting is the switch.
 
 This is the one place where a model judges looks. The owner chooses the judges and the target, and the owner still reviews `docs/design/`. The skill starts only by name, because a climb can run for hours.
+
+### Small issues and new PRs run without the owner
+
+Routine work, such as a small bug, a chore, or the first review of a PR, rarely needs the owner's judgment, but it costs the owner a context switch each time. The issue pipeline takes that work off the owner. Webhooks start `omt-triage` for new GitHub and Linear issues, and `omt-pr-review` for new PRs. The owner first asked for an agent that polls on a schedule, and rejected it: polling spends runs when nothing changed, and a webhook starts a run within seconds.
+
+The pipeline is four small workflows, not one. `omt-triage` invokes `omt-reproduce` and `omt-fix`, and a thread can start any of them alone. `omt-ulw` starts `omt-reproduce` for a bug goal, so a fix starts from a proven failure. `omt-fix` reuses the `omt-ulw` workflow for review and QA instead of a copy. Three advisors (Fable, GPT-6.2-Astra, and Grok) compared this design with two others: an agent that runs the `omt-ulw` skill inside a workflow, and new build and PR agents. They rejected the first because its idle timer can stall a run, and the second because it repeats `omt-ulw`. The reproduce agent's thread makes the fix, because it already holds the failing test and the cause.
+
+Anyone can write a public issue, and a public issue's text would drive an agent with write access. So the workflows trust only the address in a delivery and read the rest back from GitHub or T3. A public repo needs the `auto` label, which only people with triage access can add. Issue and PR text goes into briefs as quoted data. `omt-fix` opens a draft PR only when the cross-family reviewer approves the same commit that QA verified, and nothing merges. All other work goes back to a person as an issue comment, which never holds a local path.
 
 ### A vague goal gets a stress test inside the plan
 

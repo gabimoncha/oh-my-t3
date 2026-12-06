@@ -141,7 +141,7 @@ Expect these lines, with paths in the user's project:
 
 ```text
 PASS  runtime    <runtime>
-PASS  config     11 roles
+PASS  config     12 roles
 PASS  defaults   current defaults
 PASS  harnesses  claudeAgent, codex
 PASS  skills     7 skills installed in <project>/.agents/skills

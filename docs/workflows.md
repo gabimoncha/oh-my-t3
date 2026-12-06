@@ -66,7 +66,7 @@ When Workflows is off, or `t3 workflow start` fails, the skill prints one line t
 
 ### Find a run by its skill, thread, or PR
 
-Each run has a tag with its skill (`ulw`, `code-review`, or `climb`) and a subject. The subject is the thread that started the run. An `omt-code-review` run of a PR has the PR as its subject, so the PR's page in T3 lists the run. When T3 cannot read the PR, the subject is the PR's URL, and the PR's page does not list the run. Find it by its tag. The Workflows page shows the subject under the run and opens it beside the run. Use these commands to find runs by tag or subject.
+Each run has a tag with its skill or step (`ulw`, `code-review`, `climb`, `triage`, `reproduce`, `fix`, or `pr-review`) and a subject. The subject is the thread that started the run, or the issue or PR of an issue pipeline run. An `omt-code-review` run of a PR has the PR as its subject, so the PR's page in T3 lists the run. When T3 cannot read the PR, the subject is the PR's URL, and the PR's page does not list the run. Find it by its tag. The Workflows page shows the subject under the run and opens it beside the run. Use these commands to find runs by tag or subject.
 
 ```sh
 t3 workflow list --tag code-review
@@ -107,6 +107,21 @@ Like the other workflows, it needs T3 Workflows. Without Workflows, it stops wit
 4. Below the target, one agent thread applies the judges' findings, runs the gates, and commits in its own worktree. The next round scores its commit.
 5. The run ends at the target. If the score improves too little or the run reaches the round limit, you can stop, raise the limit, or change the approach. To tell the change agent what to try, add a reason to your answer.
 6. The last step sends the climb table to the thread. The thread merges the commits with a fast-forward and opens the draft PR.
+
+## Work on new issues and PRs without you
+
+The issue pipeline takes small issues and new PRs from GitHub and Linear without a question to you. Webhooks start it, so it needs T3 Workflows and a public address for your T3 server through T3 Connect. To connect a repo or a Linear team, ask `omt-setup` to connect issues and PRs. It writes the repo map, registers the GitHub webhooks after your yes, and gives you the Linear webhook address.
+
+Four workflows do the work:
+
+1. `omt-triage` runs for each new issue. One read-only agent comments what the issue asks and where it lands in the code. A big, unclear, or duplicate issue stays with you.
+2. `omt-reproduce` runs for a clear small bug. One agent writes a failing test that shows the bug, on a new branch. When the bug does not show, it comments on the issue and asks for the steps.
+3. `omt-fix` makes the fix in the same agent thread, or makes a small feature or chore. A change over 200 lines goes back to you. The `omt-ulw` workflow then reviews it from the other model family and runs QA. The fix opens a draft PR only when the reviewer approves the commit that QA verified. Otherwise it comments on the issue and names the branch.
+4. `omt-pr-review` runs for each new PR from a person. It runs `omt-code-review` on the PR head and posts one comment with the report. Drafts, bot PRs, `omt-fix` PRs, and later pushes get no review.
+
+On a private repo and on Linear, every new issue starts the pipeline. On a public repo, an issue or a PR starts it only when someone adds the `auto` label. The workflows read the repo, the issue, and the PR back from GitHub and T3, so a forged delivery cannot start a run. Nothing merges.
+
+You can start each workflow by hand. `omt-ulw` starts `omt-reproduce` for a bug goal, and a thread can start `omt-reproduce` or `omt-fix` with a plain goal. The inputs are in [the issue pipeline reference](../skills/omt/references/issue-pipeline.md).
 
 ## Review a pull request
 

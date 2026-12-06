@@ -34,6 +34,7 @@ A role, such as `execute` or `review`, maps to an ordered chain of provider, mod
 | `research` | Answer a question from docs, the web, and code | `omt-ulw` | GPT-6.2-Sol, medium | Claude Sonnet 5.5, medium |
 | `plan-review` | Check a plan for gaps | `omt-plan` | GPT-6.2-Astra, high | Claude Fable 5.2, high |
 | `execute` | Implement one planned unit that the main thread hands off as an independent track | `omt-ulw` | Claude Opus 5.5, medium | GPT-6.2-Sol, high |
+| `reproduce` | Prove a reported bug with one failing test or script, and name the likely cause | `omt-reproduce` | Claude Opus 5.5, medium | GPT-6.2-Sol, high |
 | `review` | Review a diff against its brief, fix local findings, and report the rest | `omt-ulw`, `omt-code-review` | GPT-6.2-Sol, xhigh, ultrafast | GPT-6.2-Sol, xhigh, then Claude Opus 5.5, high |
 | `oracle` | Attack the finished change before it counts as done, fix local findings, and report the rest | `omt-ulw`, `omt-code-review` | GPT-6.2-Sol, xhigh, ultrafast | GPT-6.2-Sol, xhigh, then Claude Fable 5.2, medium |
 | `qa` | Run the check commands and device flows, and return each exit code with its log and screenshots. Edits nothing. | `omt-ulw`, `omt-code-review` | GPT-6.2-Sol, medium | Claude Sonnet 5.5, medium |
