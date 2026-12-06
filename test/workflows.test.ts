@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "bun:test";
@@ -14,7 +14,7 @@ const SHIPPED: Record<string, string> = {
   "omt-ulw@3 omt-code-review@3 omt-climb@2": "5e0a57fd8b79944193112c9ea1aad0b0413dfa1e6a4f9453876d4b87190be7d9",
   "omt-ulw@4 omt-code-review@4 omt-climb@3": "d3f676faf54f325fc18645a4d0d826114531cdb707505915bbb0b9860fd2f9bd",
   "omt-ulw@5 omt-code-review@5 omt-climb@4": "f387f2e2575cea8b4d0ab6180f5f5999418396b08416b021005aa295938cc5b5",
-  "omt-ulw@6 omt-code-review@6 omt-reproduce@2 omt-fix@3 omt-triage@4 omt-pr-review@4 omt-climb@4": "34b7989151d89718bb95dd5f4aedf58edd82c272cc277a011ad61b21f8f77a8c",
+  "omt-ulw@6 omt-code-review@6 omt-reproduce@2 omt-fix@3 omt-triage@4 omt-pr-review@4 omt-climb@4": "69bbd97378a7aeeb8998e0140c9ca16494a76407bb28b57d7f52cdc512ab0bd0",
 };
 
 test("workflows/omt.ts raises a workflow version whenever its text changes", () => {
@@ -294,4 +294,26 @@ test("readPrEvent and prAllowed review an opened PR by a person once, and a publ
   assert.deepEqual(rules.prAllowed({ ...state, open: false }), { allowed: false, reason: "the PR is not open" });
   assert.deepEqual(rules.prAllowed({ ...state, isPublic: true }), { allowed: false, reason: "the repo is public and the PR has no auto label" });
   assert.deepEqual(rules.prAllowed({ ...state, isPublic: true, labels: ["auto"] }), { allowed: true });
+});
+
+test("signatureValid accepts only a delivery signed with the sender's secret, and a recent Linear delivery", () => {
+  const secret = "s3cret";
+  const hmac = (body: string, key = secret) => createHmac("sha256", key).update(body).digest("hex");
+  const body = JSON.stringify({ action: "opened", note: "é" });
+  const github = (signature: string) => ({ headers: { "x-github-event": "issues", "x-hub-signature-256": signature }, body });
+  assert.equal(rules.senderOf(github("").headers), "github");
+  assert.deepEqual(rules.signatureValid("github", github(`sha256=${hmac(body)}`), secret, 0), { valid: true });
+  assert.deepEqual(rules.signatureValid("github", github(`sha256=${hmac(body, "other")}`), secret, 0), { valid: false, reason: "the GitHub signature does not match" });
+  assert.deepEqual(rules.signatureValid("github", github(hmac(body)), secret, 0), { valid: false, reason: "the GitHub delivery is not signed" });
+  assert.deepEqual(rules.signatureValid("github", { headers: { "x-github-event": "issues" }, body }, secret, 0), { valid: false, reason: "the GitHub delivery is not signed" });
+  assert.deepEqual(rules.signatureValid("github", github(`sha256=${hmac("")}`), "", 0), { valid: false, reason: "the github webhook secret is empty" });
+
+  const sent = 1_700_000_000_000;
+  const linearBody = JSON.stringify({ type: "Issue", action: "create", webhookTimestamp: sent });
+  const linear = (signature: string) => ({ headers: { "linear-signature": signature }, body: linearBody });
+  assert.equal(rules.senderOf(linear("x").headers), "linear");
+  assert.deepEqual(rules.signatureValid("linear", linear(hmac(linearBody)), secret, sent + 60_000), { valid: true });
+  assert.deepEqual(rules.signatureValid("linear", linear(hmac(linearBody, "other")), secret, sent), { valid: false, reason: "the Linear signature does not match" });
+  assert.deepEqual(rules.signatureValid("linear", linear(hmac(linearBody)), secret, sent + 25 * 3_600_000), { valid: false, reason: "the Linear delivery is more than a day old" });
+  assert.equal(rules.senderOf({}), undefined);
 });

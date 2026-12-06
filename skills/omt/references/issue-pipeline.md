@@ -1,37 +1,37 @@
 # Issue pipeline
 
-Four T3 workflows in `omt.ts` work on tracker issues and pull requests with no owner question. Webhooks start `omt-triage` (GitHub issues, Linear issues) and `omt-pr-review` (GitHub PRs). A thread can start any of them by [Start a run](t3-workflows.md#start-a-run).
+Four T3 workflows in `omt.ts` work on issues and PRs with no owner question. Webhooks start `omt-triage` (GitHub and Linear issues) and `omt-pr-review` (GitHub PRs). A thread can start any of them by [Start a run](t3-workflows.md#start-a-run).
 
-| Workflow | Does | Ends |
-| --- | --- | --- |
-| `omt-triage` | One read-only agent comments a triage on the issue. A clear LIGHT bug goes to `omt-reproduce`, then `omt-fix`; a clear LIGHT feature or chore goes to `omt-fix`. | `result.next` says what ran. |
-| `omt-reproduce` | One `reproduce` agent commits a failing test on `omt/fix-<key>-<run>`, from the default branch. | `reproduced`, `command`, `rootCause`, `branch`, `worktree`, `thread`. Not reproduced: a comment asks for steps. |
-| `omt-fix` | The worker fixes, the change stays under 200 lines, and `omt-ulw` reviews and runs QA. | A draft PR only when the reviewer approves the same commit that QA verified. Else a hand-back comment with the branch. |
-| `omt-pr-review` | `omt-code-review` with one group and the oracle, on a detached checkout of the PR head. | One PR comment with the report for that head. |
+| Workflow | Does |
+| --- | --- |
+| `omt-triage` | Comments a read-only triage. A clear LIGHT bug goes to `omt-reproduce`, then `omt-fix`; a clear LIGHT feature or chore goes to `omt-fix`. |
+| `omt-reproduce` | Commits a failing test on `omt/fix-<key>-<run>`. Returns `reproduced`, `command`, `rootCause`, `branch`, `worktree`, `thread`. |
+| `omt-fix` | Fixes under 200 lines, then `omt-ulw` reviews and runs QA. Opens a draft PR only when the reviewer approves the commit that QA verified; else comments a hand-back with the branch. |
+| `omt-pr-review` | Runs `omt-code-review` on the PR head and posts one comment. |
 
 ## Inputs
 
-Each input also takes `"thread": "<$T3CODE_THREAD_ID>"`, which gets the end message, and `"omt": ["<omt, or the omt paths --shim path>"]`.
+Every input takes `"project"` (`omt paths --root`), `"omt"` (`["omt"]`, or the `omt paths --shim` path), and an optional `"thread"` (`$T3CODE_THREAD_ID`) for the end message. Without `thread`, read the result with `t3 workflow show <id> --json`.
 
-- `omt-reproduce` and `omt-fix`: `"project"` (`omt paths --root`), and exactly one of `"issue"` (its web address) and `"goal"` (the text). Key: `omt-reproduce/<slug>/<UTC time>`.
-- `omt-triage`: `"project"` and `"issue"`.
-- `omt-pr-review`: `"project"` and `"pr"` (its web address).
-
-A run without `thread` reports only in its result. Read it with `t3 workflow show <id> --json`.
+- `omt-reproduce`, `omt-fix`: exactly one of `"issue"` (web address) and `"goal"` (text). Key: `<workflow>/<slug>/<UTC time>`.
+- `omt-triage`: `"issue"`. `omt-pr-review`: `"pr"`.
 
 ## Trust
 
-The workflows trust only the address in a delivery. They read the rest back: the issue with T3, and the repo's visibility and the PR with `gh`. An issue or a PR on a public repo starts work only when it carries the `auto` label. A run claims its issue, or its PR head, after these checks, so a second delivery skips. A run that does not complete releases its claim. Comments carry no local path.
+A delivery needs the sender's HMAC signature, checked with the secret under service `omt-webhook`, account `github` or `linear`: in the macOS Keychain, in the Linux keyring (`secret-tool`), or in `$XDG_CONFIG_HOME/oh-my-t3/webhook-secrets/<account>` (mode 600). The run then reads the issue, the PR, and the repo's visibility back. A public repo needs the `auto` label. A claim after these checks makes a second delivery skip.
 
 ## Connect a repo or a Linear team
 
 Show each write and ask before it, by the [write rules](../../omt-setup/SKILL.md#write-rules).
 
-1. `gh auth status` passes, and T3 Workflows is on. The workflow file is installed by `omt install`.
-2. `t3 workflow hooks` prints the paths of `omt-triage` (`github-issues`, `linear`) and `omt-pr-review` (`github-prs`). Ask the user for the server's public origin, the T3 Connect address, and prefix each path with it.
-3. Read `t3 workflow store list omt/projects`. Merge the new entry into the map, and write the whole map with `t3 workflow store set omt/projects '<json>'`. Keys are `github:<owner>/<repo>` in lowercase and `linear:<workspace>/<TEAM>`. Each value is `{ "project": "<omt paths --root>", "omt": [...] }`.
-4. GitHub: `gh api repos/<owner>/<repo>/hooks -f name=web -F active=true -f 'events[]=issues' -f config[url]=<github-issues URL> -f config[content_type]=json`, and the same with `events[]=pull_request` and the `github-prs` URL.
-5. Linear: the user adds the `linear` URL in Linear Settings → API → Webhooks, for Issues of the team.
-6. Read back `t3 workflow store list omt/projects` and `gh api repos/<owner>/<repo>/hooks`, and tell the user which hooks point where.
+1. Check `gh auth status`, and that `omt install` put the workflow file in place.
+2. `t3 workflow hooks` prints the paths of `github-issues`, `linear`, and `github-prs`. Ask for the T3 Connect origin, and prefix each path with it.
+3. Read `t3 workflow store list omt/projects`, merge the entry, and write the whole map with `t3 workflow store set omt/projects '<json>'`. Keys: `github:<owner>/<repo>` in lowercase, `linear:<workspace>/<TEAM>`. Values: `{ "project": ..., "omt": [...] }`.
+4. Keep the secret in a shell variable, never printed or passed as an argument. Reuse an existing one (`security find-generic-password -s omt-webhook -a <account> -w`, or `secret-tool lookup`).
+   - GitHub: `secret=$(openssl rand -hex 32)`.
+   - Linear: the user adds the `linear` URL in Linear Settings → API → Webhooks for the team's issues. Get its signing secret with `request_secret` and `delivery: "file"`, then `secret=$(cat <file>)`.
+   - macOS: `printf 'add-generic-password -U -s omt-webhook -a <account> -T /usr/bin/security -w %s\n' "$secret" | security -i`. Linux: `printf %s "$secret" | secret-tool store --label omt-webhook service omt-webhook account <account>`, else write the file under `umask 077`.
+5. GitHub: write `{"name":"web","active":true,"events":["issues"],"config":{"url":"<github-issues URL>","content_type":"json","secret":"<secret>"}}` to a `mktemp` file, run `gh api repos/<owner>/<repo>/hooks --input <file>`, and delete the file. Repeat with `pull_request` and the `github-prs` URL.
+6. Read back the store entry, `gh api repos/<owner>/<repo>/hooks`, and that the secret exists (without `-w`).
 
-Done when: the store lists the entry, and GitHub lists both hooks, or the user has the Linear URL.
+Done when: the store lists the entry, the secret exists, and GitHub lists both hooks or the Linear webhook is added.

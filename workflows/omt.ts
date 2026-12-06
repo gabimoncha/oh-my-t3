@@ -9,9 +9,9 @@
 // A run that a thread started ends by sending it a short message, because T3 does not wake that thread.
 // Each run tags itself with its skill and names the thread or the PR that it is about.
 import { execFile } from "node:child_process";
-import { createHash, randomBytes } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { extname, join } from "node:path";
 import { finished } from "node:stream/promises";
 
@@ -1111,6 +1111,69 @@ const parseBody = (body: string): Record<string, any> | undefined => {
   }
 };
 
+// Each sender signs its deliveries with a secret that omt-setup keeps outside the workflow store: in the
+// macOS Keychain, in the Linux keyring through secret-tool, or else in a file that only the user can read.
+export const SECRET_SERVICE = "omt-webhook";
+export type Sender = "github" | "linear";
+
+export function senderOf(headers: HookRequest["headers"]): Sender | undefined {
+  if (headers["x-github-event"] !== undefined) return "github";
+  if (headers["linear-signature"] !== undefined || headers["linear-event"] !== undefined) return "linear";
+  return undefined;
+}
+
+// T3's relay can hold a delivery while the server sleeps, so a Linear delivery may be up to a day old.
+const LINEAR_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+const sameHex = (expected: string, given: string) => {
+  const a = Buffer.from(expected, "hex");
+  const b = Buffer.from(given, "hex");
+  return /^[0-9a-f]+$/i.test(given) && a.length === b.length && timingSafeEqual(a, b);
+};
+
+// GitHub sends "sha256=<hex HMAC of the body>" in X-Hub-Signature-256; Linear sends the bare hex HMAC in
+// Linear-Signature and a webhookTimestamp inside the signed body.
+export function signatureValid(sender: Sender, request: HookRequest, secret: string, now: number): { valid: true } | { valid: false; reason: string } {
+  if (secret === "") return { valid: false, reason: `the ${sender} webhook secret is empty` };
+  const digest = createHmac("sha256", secret).update(request.body, "utf8").digest("hex");
+  if (sender === "github") {
+    const header = request.headers["x-hub-signature-256"] ?? "";
+    if (!header.startsWith("sha256=")) return { valid: false, reason: "the GitHub delivery is not signed" };
+    return sameHex(digest, header.slice("sha256=".length)) ? { valid: true } : { valid: false, reason: "the GitHub signature does not match" };
+  }
+  const header = request.headers["linear-signature"] ?? "";
+  if (header === "") return { valid: false, reason: "the Linear delivery is not signed" };
+  if (!sameHex(digest, header)) return { valid: false, reason: "the Linear signature does not match" };
+  const sent = Number(parseBody(request.body)?.webhookTimestamp);
+  if (!Number.isFinite(sent) || Math.abs(now - sent) > LINEAR_MAX_AGE_MS) return { valid: false, reason: "the Linear delivery is more than a day old" };
+  return { valid: true };
+}
+
+const secretFile = (sender: Sender) =>
+  join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "oh-my-t3", "webhook-secrets", sender);
+
+const readSecret = (sender: Sender) =>
+  Effect.gen(function* () {
+    if (process.platform === "darwin") {
+      return (yield* exec("security", ["find-generic-password", "-s", SECRET_SERVICE, "-a", sender, "-w"], tmpdir())).trim();
+    }
+    const kept = (yield* probe("secret-tool", ["lookup", "service", SECRET_SERVICE, "account", sender], tmpdir())).trim();
+    return kept !== "" ? kept : (yield* attempt(() => readFileSync(secretFile(sender), "utf8"))).trim();
+  });
+
+// Reads the secret and checks the delivery in one step, so the secret never enters the run's journal.
+const checkSignature = (request: HookRequest) =>
+  step.try(
+    "Check the signature",
+    { returns: Schema.String },
+    Effect.gen(function* () {
+      const sender = senderOf(request.headers);
+      if (sender === undefined) return "the delivery is not from GitHub or Linear";
+      const checked = signatureValid(sender, request, yield* readSecret(sender), Date.now());
+      return checked.valid ? "valid" : checked.reason;
+    }),
+  );
+
 const LINEAR_ISSUE = /^https:\/\/linear\.app\/([^/]+)\/issue\/([A-Za-z][A-Za-z0-9]*)-(\d+)(?:[/?#]|$)/;
 
 export type IssueEvent =
@@ -1286,6 +1349,9 @@ const triage = workflow(
     let work: { project: string; issue: string; omt: readonly string[]; thread: string };
     let claimed = "";
     if ("headers" in payload) {
+      const signed = yield* checkSignature(payload);
+      if (signed.outcome === "failed") return yield* stop(`the webhook secret could not be read: ${signed.reason}`);
+      if (signed.value !== "valid") return yield* skip(signed.value);
       const projects = yield* readProjects();
       const event = readIssueEvent(payload, projects);
       if ("skip" in event) return yield* skip(event.skip);
@@ -1517,6 +1583,9 @@ const prReview = workflow(
   Effect.fn(function* (payload: typeof PrReviewInput.Type | HookRequest, run: { id: string }) {
     let target: { project: string; url: string; repo: string; omt: readonly string[]; thread: string };
     if ("headers" in payload) {
+      const signed = yield* checkSignature(payload);
+      if (signed.outcome === "failed") return yield* stop(`the webhook secret could not be read: ${signed.reason}`);
+      if (signed.value !== "valid") return yield* skip(signed.value);
       const event = readPrEvent(payload, yield* readProjects());
       if ("skip" in event) return yield* skip(event.skip);
       target = { project: event.start.project, url: event.start.url, repo: event.start.repo, omt: event.start.omt, thread: "" };

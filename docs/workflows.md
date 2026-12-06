@@ -119,7 +119,7 @@ Four workflows do the work:
 3. `omt-fix` makes the fix in the same agent thread, or makes a small feature or chore. A change over 200 lines goes back to you. The `omt-ulw` workflow then reviews it from the other model family and runs QA. The fix opens a draft PR only when the reviewer approves the commit that QA verified. Otherwise it comments on the issue and names the branch.
 4. `omt-pr-review` runs for each new PR from a person. It runs `omt-code-review` on the PR head and posts one comment with the report. Drafts, bot PRs, `omt-fix` PRs, and later pushes get no review.
 
-On a private repo and on Linear, every new issue starts the pipeline. On a public repo, an issue or a PR starts it only when someone adds the `auto` label. The workflows read the repo, the issue, and the PR back from GitHub and T3, so a forged delivery cannot start a run. Nothing merges.
+On a private repo and on Linear, every new issue starts the pipeline. On a public repo, an issue or a PR starts it only when someone adds the `auto` label. Each delivery must carry GitHub's or Linear's signature. Setup keeps the signing secrets in the macOS Keychain, or on Linux in the keyring or a file that only you can read. The workflows then read the repo, the issue, and the PR back from GitHub and T3. Nothing merges.
 
 You can start each workflow by hand. `omt-ulw` starts `omt-reproduce` for a bug goal, and a thread can start `omt-reproduce` or `omt-fix` with a plain goal. The inputs are in [the issue pipeline reference](../skills/omt/references/issue-pipeline.md).
 
