@@ -143,6 +143,15 @@ test("string limits reject Unicode code points above the maximum", () => {
   ]);
 });
 
+test("an empty description on a new profile gives exactly one error", () => {
+  const checked = merge({ profiles: { custom: { description: "" } } });
+  assert.equal(checked.config.profiles.custom, undefined);
+  assert.deepEqual(checked.issues, [{
+    source: "src", path: "profiles.custom.description", severity: "error",
+    message: "must be a non-empty string of at most 300 characters",
+  }]);
+});
+
 test("null removes custom profiles but cannot remove any preset", () => {
   const first = merge({ profiles: { custom: { description: "Custom." } } });
   const removed = merge({ profiles: { custom: null } }, first.config);

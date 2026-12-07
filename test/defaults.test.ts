@@ -5,6 +5,7 @@ import { DEFAULT_CONFIG } from "../src/config/defaults.ts";
 import { isCompleteDefaults } from "../src/config/defaultsState.ts";
 import { loadConfig } from "../src/config/load.ts";
 import { validateLayer } from "../src/config/validate.ts";
+import { PROJECT_STARTER_CONFIG, USER_STARTER_CONFIG } from "../src/config/starter.ts";
 import { fakeContext, tempDir, writeFile } from "./helpers.ts";
 
 test("a retired date pin loads with a warning and uses the current defaults", async () => {
@@ -72,6 +73,49 @@ test("the latest set keeps the retired build keys, task budget, and roles remove
   assert.match(DEFAULT_CONFIG.roles.qa?.description ?? "", /device flows/);
   assert.match(DEFAULT_CONFIG.roles.qa?.description ?? "", /Edits nothing/);
 });
+
+// A minimal JSONC reader for this test only; src/config/jsonc.ts is the real one.
+function stripJsonc(text: string): string {
+  let out = "";
+  let inString = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    const next = text[i + 1];
+    if (inString) {
+      out += ch;
+      if (ch === "\\") out += text[++i] ?? "";
+      else if (ch === '"') inString = false;
+    } else if (ch === '"') {
+      inString = true;
+      out += ch;
+    } else if (ch === "/" && next === "/") {
+      while (i < text.length && text[i] !== "\n") i++;
+      out += "\n";
+    } else if (ch === "/" && next === "*") {
+      const end = text.indexOf("*/", i + 2);
+      assert.notEqual(end, -1, "unterminated block comment");
+      i = end + 1;
+    } else {
+      out += ch;
+    }
+  }
+  return out.replace(/,(\s*[}\]])/g, "$1");
+}
+
+for (const [name, text] of Object.entries({ USER_STARTER_CONFIG, PROJECT_STARTER_CONFIG })) {
+  test(`${name} parses as JSONC and is sparse`, () => {
+    const parsed = JSON.parse(stripJsonc(text)) as Record<string, unknown>;
+    assert.deepEqual(Object.keys(parsed).sort(), ["$schema", "limits", "roles", "version"]);
+    assert.equal(Object.hasOwn(parsed, "defaults"), false);
+    assert.equal(parsed.$schema, "https://raw.githubusercontent.com/gabimoncha/oh-my-t3/main/schema/omt.schema.json");
+    assert.equal(parsed.version, 1);
+    assert.deepEqual(parsed.roles, {});
+    assert.deepEqual(parsed.limits, {});
+    assert.match(text, /omt config show --defaults/);
+    assert.match(text, /^  \/\/ "profile": "prototype",$/m);
+    assert.doesNotMatch(text, /visuals/);
+  });
+}
 
 test("defaults.jsonc is a complete config with no validation issues", () => {
   const { layer, issues } = validateLayer(structuredClone(DEFAULT_CONFIG), "src/config/defaults.jsonc");
