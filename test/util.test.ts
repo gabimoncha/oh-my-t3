@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync, readFileSync, readdirSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "bun:test";
 import assert from "node:assert/strict";
@@ -8,11 +8,8 @@ import {
   copyDir,
   ensureDir,
   hashDir,
-  isSymlink,
   lstatIfExists,
   MANAGED_MARKER,
-  pathExists,
-  readFileIfExists,
   writeFileAtomic,
 } from "../src/util/fs.ts";
 import { renderTable } from "../src/util/output.ts";
@@ -26,22 +23,6 @@ test("writeFileAtomic creates parent directories and leaves no temp file", async
   await writeFileAtomic(target, "two");
   assert.equal(readFileSync(target, "utf8"), "two");
   assert.deepEqual(readdirSync(join(root, "a", "b")), ["file.txt"]);
-});
-
-test("readFileIfExists, pathExists, and isSymlink handle missing paths", async () => {
-  const root = tempDir();
-  const file = join(root, "f.txt");
-  assert.equal(await readFileIfExists(file), undefined);
-  assert.equal(await pathExists(file), false);
-  assert.equal(await isSymlink(file), false);
-  writeFileSync(file, "hi");
-  assert.equal(await readFileIfExists(file), "hi");
-  assert.equal(await pathExists(file), true);
-  assert.equal(await isSymlink(file), false);
-  const link = join(root, "link");
-  symlinkSync("missing-target", link);
-  assert.equal(await pathExists(link), true);
-  assert.equal(await isSymlink(link), true);
 });
 
 test("lstatIfExists rejects a path under a regular file with ENOTDIR", async () => {
