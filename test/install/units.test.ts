@@ -1,13 +1,33 @@
 import { mkdirSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "bun:test";
 import assert from "node:assert/strict";
 import { isManagedCommand, parseSettings, withoutHook } from "../../src/install/claudeHook.ts";
 import { mergeManifest } from "../../src/install/manifest.ts";
 import type { Manifest } from "../../src/install/manifest.ts";
+import { assertInstallSource } from "../../src/install/project.ts";
 import { classifySkill, listBundledSkills, writeMarker } from "../../src/install/skills.ts";
+import { OmtError } from "../../src/util/errors.ts";
 import { hashDir } from "../../src/util/fs.ts";
 import { tempDir } from "../helpers.ts";
+
+// A user install records no CLI path, so only a project install, whose shim names the CLI, checks the source.
+test("assertInstallSource refuses a project install from a temp path, and allows every user install", () => {
+  const user = (cliPath: string, tempRoot = "/tmpx") => assertInstallSource(cliPath, {}, "user", tempRoot);
+  const project = (cliPath: string, tempRoot = "/tmpx") => assertInstallSource(cliPath, {}, "project", tempRoot);
+  assert.throws(() => project(join(tmpdir(), "x", "cli.js"), tmpdir()), OmtError);
+  assert.throws(() => project("/opt/t/cli.js", "/opt/t"), OmtError);
+  const npx = "/u/.npm/_npx/1/node_modules/oh-my-t3code/dist/cli.js";
+  assert.equal(project(npx), "npx");
+  const dlx = "/Users/u/Library/Caches/pnpm/dlx/abc123/198f-1a2b/node_modules/oh-my-t3code/src/cli.ts";
+  assert.equal(project(dlx), "pnpm");
+  assert.equal(project("/tmpx/bunx-501-omt3@0.1.0/node_modules/omt3/dist/cli.js"), "bunx");
+  assert.equal(project("/usr/local/lib/node_modules/oh-my-t3code/dist/cli.js"), undefined);
+  for (const cliPath of [join(tmpdir(), "x", "cli.js"), npx, dlx, "/home/u/.cache/pnpm/dlx/x/node_modules/oh-my-t3code/cli.js"]) {
+    assert.equal(user(cliPath, tmpdir()), undefined, cliPath);
+  }
+});
 
 test("withoutHook removes only the omt entry and keeps unrelated entries", () => {
   const settings = {

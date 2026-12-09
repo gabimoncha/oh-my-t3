@@ -328,6 +328,13 @@ test("a cycle across user and project layers names its chain and each profile's 
   assert.equal(loaded.config.profiles.project?.extends, "user");
 });
 
+test("a self-cycle and an implicit normal cycle are errors with the chain", () => {
+  const self = merge({ profiles: { custom: { description: "Custom.", extends: "custom" } } }).config;
+  assert.match(validateMergedProfiles(self)[0]?.message ?? "", /custom -> custom/);
+  const implicit = merge({ profiles: { normal: { extends: "custom" }, custom: { description: "Custom." } } }).config;
+  assert.match(validateMergedProfiles(implicit)[0]?.message ?? "", /normal -> custom -> normal/);
+});
+
 test("profile chains allow eight profiles and reject deeper chains without changing the config", () => {
   const profiles: Record<string, ProfileConfig> = {};
   for (let i = 1; i <= 7; i++) {
