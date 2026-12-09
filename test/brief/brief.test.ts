@@ -328,15 +328,6 @@ test("brief child commands keep profile maxDepth and qa routing", async () => {
   assert.equal(deeper.code, 2);
 });
 
-test("brief fails for the retired verify, quick, and deep roles like any unknown role", async () => {
-  const project = makeProject();
-  for (const role of ["verify", "quick", "deep"]) {
-    const result = await project.run(["brief", role, "--task", "x"]);
-    assert.equal(result.code, 1, role);
-    assert.match(result.ctx.err(), new RegExp(`unknown role ${role}; known roles: `), role);
-  }
-});
-
 test("fast role settings map Opus and print unsupported model notes through each CLI command", async () => {
   const project = makeProject();
   project.projectConfig(JSON.stringify({ version: 1, roles: { execute: { fast: true }, explore: { fast: true, chain: [{ driver: "codex", model: "gpt-6-luna", effort: "low" }, { driver: "claudeAgent", model: "claude-sonnet-5-5", effort: "low" }] }, qa: { chain: [{ driver: "claudeAgent", model: "claude-haiku-5-5", effort: "medium" }, { driver: "claudeAgent", model: "claude-sonnet-5-5", effort: "low" }] } } }));

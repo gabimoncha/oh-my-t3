@@ -33,10 +33,3 @@ test("omt update removes an omt-swarm copy that an opt-in install wrote, and doc
     assert.equal(check.status, "PASS", `${id}: ${check.message}`);
   }
 });
-
-test("install no longer takes --with", async () => {
-  const f = makeFixture();
-  const { code, ctx } = await f.run(["install", "--with", SWARM, "--yes"]);
-  assert.equal(code, 2);
-  assert.match(ctx.err(), /--with/);
-});

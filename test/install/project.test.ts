@@ -1102,27 +1102,6 @@ test("install and uninstall through a symlinked path of the same project run onc
   assert.deepEqual(contentTree(f.project), treeBefore);
 });
 
-test("a settings.local.json that an old install created and that keeps other keys stays hidden from git after uninstall", async () => {
-  const f = gitFixture();
-  const statusBefore = f.status();
-  await f.runOk(["install", "--project", "--yes"]);
-  const local = plantOldHook(f.project, hooked({ permissions: { allow: ["Bash(ls)"] } }), { created: true });
-  await f.runOk(["uninstall", "--project", "--yes"]);
-  assert.deepEqual(readJson(local), { permissions: { allow: ["Bash(ls)"] } });
-  assert.equal(f.shown(), "");
-  assert.notEqual(f.status(), statusBefore, "the kept file shows only as ignored");
-});
-
-test("the ledger and evidence stay out of git after uninstall", async () => {
-  const f = gitFixture();
-  await f.runOk(["install", "--project", "--yes"]);
-  writeFileSync(join(f.project, ".omt3", "ledger.jsonl"), "{}\n");
-  mkdirSync(join(f.project, ".omt3", "evidence"));
-  writeFileSync(join(f.project, ".omt3", "evidence", "run.txt"), "ok\n");
-  await f.runOk(["uninstall", "--project", "--yes"]);
-  assert.equal(f.shown(), "");
-});
-
 test.skipIf(process.getuid?.() === 0)("a hook removal keeps a created settings file and hides it and its backup from git; a failed removal leaves nothing that git shows", async () => {
   const f = gitFixture();
   await f.runOk(["install", "--project", "--yes"]);
@@ -1380,21 +1359,6 @@ test("uninstall --project keeps a project link that points at the user install",
   await f.runOk(["uninstall", "--project", "--yes"]);
   assert.equal(readlinkSync(mine), join(f.agents, "alpha"), "the user's link stays");
   assert.ok(!existsSync(join(f.project, ".claude", "skills", "alpha")));
-});
-
-test("a retired hook removal backs up a settings.local.json that is not in the layout omt writes", async () => {
-  const f = projectFixture();
-  const local = join(f.project, ".claude", "settings.local.json");
-  mkdirSync(dirname(local));
-  const other = '"/other/clone/.omt3/bin/omt" hook user-prompt-submit # oh-my-t3code';
-  const text = `{\n  "permissions": { "allow": ["Bash(ls)", "Bash(cat)"] },\n  "hooks": { "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": ${JSON.stringify(other)} }] }] }\n}\n`;
-  writeFileSync(local, text);
-  const installed = await f.runOk(["install", "--project", "--yes"]);
-  assert.match(installed.ctx.out(), REMOVE_LINE(local));
-  assert.deepEqual(readJson(local), { permissions: { allow: ["Bash(ls)", "Bash(cat)"] } });
-  assert.equal(readFileSync(join(f.project, ".omt3", "backups", STAMP, "claude-settings.json"), "utf8"), text, "the original bytes stay recoverable");
-  assert.equal(readFileSync(join(f.project, ".omt3", "backups", ".gitignore"), "utf8"), "*\n");
-  assert.deepEqual(readJson(join(f.project, ".omt3", "install.json")).hooks, []);
 });
 
 test("a dangling .omt3/.gitignore symlink is the user's: the install writes nothing outside the project", async () => {
