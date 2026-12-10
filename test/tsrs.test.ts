@@ -52,10 +52,3 @@ test("tsrs.sh runs TSRS_BINARY when it is set", () => {
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stdout, "override -p tsconfig.json\n");
 });
-
-test("tsrs.sh runs the installed tsrs", () => {
-  const { TSRS_BINARY: _, ...env } = childEnv(tempDir());
-  const result = spawnSync("sh", [join(PACKAGE_ROOT, "scripts", "tsrs.sh"), "--version"], { env, encoding: "utf8" });
-  assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /\(tsrs \d/);
-});

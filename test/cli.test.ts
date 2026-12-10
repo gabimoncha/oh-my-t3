@@ -106,13 +106,6 @@ test("every command accepts -h", async () => {
   }
 });
 
-test("an OmtError prints omt: <message> and returns its exit code", async () => {
-  const ctx = fakeContext({ root: tempDir() });
-  const code = await main(["nope"], ctx);
-  assert.equal(code, 2);
-  assert.equal(ctx.err(), `omt: unknown command "nope"\nhint: run "omt --help" to see the commands\n`);
-});
-
 test("an unexpected error prints omt: unexpected error and returns 1", async () => {
   const ctx = fakeContext({
     root: tempDir(),

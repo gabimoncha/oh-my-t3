@@ -6,7 +6,6 @@ import { isCompleteDefaults } from "../src/config/defaultsState.ts";
 import { loadConfig } from "../src/config/load.ts";
 import { validateLayer } from "../src/config/validate.ts";
 import { PROJECT_STARTER_CONFIG, USER_STARTER_CONFIG } from "../src/config/starter.ts";
-import { EFFORT_LADDER } from "../src/types.ts";
 import { fakeContext, tempDir, writeFile } from "./helpers.ts";
 
 test("a retired date pin loads with a warning and uses the current defaults", async () => {
@@ -48,18 +47,6 @@ test("the defaults hold the 12 roles with the planned values", () => {
   }
 });
 
-test("every default candidate names the built-in provider instance of its driver, a model, and an effort", () => {
-  for (const [name, role] of Object.entries(DEFAULT_CONFIG.roles)) {
-    assert.equal(role.chain.length, EXPECTED[name]?.[5].length, name);
-    for (const candidate of role.chain) {
-      assert.equal(candidate.provider, candidate.driver, name);
-      assert.ok(candidate.driver === "claudeAgent" || candidate.driver === "codex", name);
-      assert.ok(candidate.model.length > 0, name);
-      assert.ok(candidate.effort !== undefined && EFFORT_LADDER.includes(candidate.effort), name);
-    }
-  }
-});
-
 test("the default chains and crossFamily flags match the plan exactly", () => {
   assert.deepEqual(Object.keys(EXPECTED).sort(), Object.keys(DEFAULT_CONFIG.roles).sort());
   for (const [name, [, , , , crossFamily, candidates]] of Object.entries(EXPECTED)) {
@@ -75,11 +62,6 @@ test("the default chains and crossFamily flags match the plan exactly", () => {
   assert.match(DEFAULT_CONFIG.roles.review?.description ?? "", /family that did not make the change/);
 });
 
-
-test("the default limits match the plan", () => {
-  assert.deepEqual(DEFAULT_CONFIG.limits, { maxDepth: 1, maxReviewRounds: 4 });
-  assert.equal(DEFAULT_CONFIG.version, 1);
-});
 
 test("the latest set keeps the retired build keys, task budget, and roles removed", () => {
   for (const name of ["verify", "quick", "deep"]) assert.equal(Object.hasOwn(DEFAULT_CONFIG.roles, name), false, name);

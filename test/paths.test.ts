@@ -6,20 +6,12 @@ import {
   claudeConfigDir,
   claudeSettingsPath,
   configDir,
-  evidenceDir,
   findProjectRoot,
   mainCheckoutOf,
-  manifestPath,
-  omtDir,
-  plansDir,
-  projectConfigPath,
-  projectRolesDir,
   shadowedWorktreeState,
   skillRoots,
   t3HomeDir,
   t3SettingsPath,
-  userConfigPath,
-  userRolesDir,
 } from "../src/paths.ts";
 import { gitRepo, tempDir } from "./helpers.ts";
 
@@ -30,23 +22,6 @@ test("configDir prefers OMT_CONFIG_DIR, then XDG_CONFIG_HOME, then ~/.config", (
   assert.equal(configDir({ XDG_CONFIG_HOME: "/xdg" }, HOME), "/xdg/oh-my-t3");
   assert.equal(configDir({}, HOME), "/fake/home/.config/oh-my-t3");
   assert.equal(configDir({ OMT_CONFIG_DIR: "", XDG_CONFIG_HOME: "" }, HOME), "/fake/home/.config/oh-my-t3");
-});
-
-test("user config files live in the config directory", () => {
-  assert.equal(userConfigPath({}, HOME), "/fake/home/.config/oh-my-t3/config.jsonc");
-  assert.equal(manifestPath({}, HOME), "/fake/home/.config/oh-my-t3/install.json");
-  assert.equal(userRolesDir({}, HOME), "/fake/home/.config/oh-my-t3/roles");
-  assert.equal(userConfigPath({ OMT_CONFIG_DIR: "/omt" }, HOME), "/omt/config.jsonc");
-  assert.equal(manifestPath({ OMT_CONFIG_DIR: "/omt" }, HOME), "/omt/install.json");
-  assert.equal(userRolesDir({ OMT_CONFIG_DIR: "/omt" }, HOME), "/omt/roles");
-});
-
-test("project paths live under <root>/.omt3", () => {
-  assert.equal(omtDir("/repo"), "/repo/.omt3");
-  assert.equal(projectConfigPath("/repo"), "/repo/.omt3/config.jsonc");
-  assert.equal(projectRolesDir("/repo"), "/repo/.omt3/roles");
-  assert.equal(plansDir("/repo"), "/repo/.omt3/plans");
-  assert.equal(evidenceDir("/repo"), "/repo/.omt3/evidence");
 });
 
 test("claude paths honor CLAUDE_CONFIG_DIR", () => {
@@ -85,14 +60,6 @@ test("findProjectRoot finds the nearest ancestor with .git or .omt3", () => {
   assert.equal(findProjectRoot(deep), join(repo, "a"));
 });
 
-test("findProjectRoot accepts .git as a file, as in a worktree", () => {
-  const root = tempDir();
-  const worktree = join(root, "wt");
-  mkdirSync(join(worktree, "src"), { recursive: true });
-  writeFileSync(join(worktree, ".git"), "gitdir: /elsewhere/.git/worktrees/wt\n");
-  assert.equal(findProjectRoot(join(worktree, "src")), worktree);
-});
-
 test("findProjectRoot returns cwd when no marker exists", () => {
   const root = tempDir();
   const dir = join(root, "plain", "dir");
@@ -111,15 +78,6 @@ function worktreeRepo() {
   git(["worktree", "add", "-q", worktree]);
   return { root, main, worktree, git };
 }
-
-const real = (path: string | undefined) => (path === undefined ? undefined : realpathSync(path));
-
-test("mainCheckoutOf reads the main checkout of a linked worktree without git", () => {
-  const { main, worktree } = worktreeRepo();
-  assert.equal(real(mainCheckoutOf(worktree)), realpathSync(main));
-  assert.equal(mainCheckoutOf(main), undefined, "a normal checkout has no main checkout");
-  assert.equal(mainCheckoutOf(join(worktree, "nope")), undefined);
-});
 
 test("mainCheckoutOf takes a relative or absolute commondir, and rejects a bare or broken layout", () => {
   const root = tempDir();

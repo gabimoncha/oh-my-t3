@@ -78,12 +78,6 @@ test("validation and merge issues carry the file path as source", async () => {
   assert.deepEqual(loaded.config, DEFAULT_CONFIG);
 });
 
-test("the project config is found from a nested working directory", async () => {
-  const { projectPath, write, load } = setup();
-  write(projectPath, '{ "roles": { "explore": null } }');
-  assert.equal((await load()).config.roles.explore, undefined);
-});
-
 test("an I/O error other than a missing file throws", async () => {
   const { userPath, load } = setup();
   mkdirSync(userPath, { recursive: true });

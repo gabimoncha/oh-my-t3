@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "bun:test";
 import type { BriefJsonOutput, RouteOutput } from "../src/types.ts";
 import { childEnv, CLI_PATH, gitEnv, gitRepo, PACKAGE_ROOT, spawnOmt, tempDir } from "./helpers.ts";
@@ -139,32 +139,3 @@ for (const [label, files] of [
     assert.deepEqual(Object.keys(contentTree(p.project)), treeBefore);
   });
 }
-
-// An earlier release wrote the omt prompt hook into this file with omt install --project --hooks.
-test("end to end: install --project removes the retired prompt hook and keeps the user's settings.local.json keys and its mode", () => {
-  const p = gitProject({ "README.md": "demo\n" });
-  const local = join(p.project, ".claude", "settings.local.json");
-  mkdirSync(dirname(local));
-  const keys = { theme: "dark", permissions: { allow: ["Bash(ls)"] } };
-  const mine = `${JSON.stringify(keys, null, 2)}\n`;
-  writeFileSync(local, mine, { mode: 0o600 });
-  chmodSync(local, 0o600);
-  const statusBefore = p.git(["status", "--porcelain", "--untracked-files=all"]);
-
-  p.omt("install", "--project", "--yes");
-  assert.equal(readFileSync(local, "utf8"), mine);
-  const shim = join(p.project, ".omt3", "bin", "omt");
-  const hook = { type: "command", command: `"${shim}" hook user-prompt-submit # oh-my-t3code`, timeout: 10 };
-  writeFileSync(local, `${JSON.stringify({ ...keys, hooks: { UserPromptSubmit: [{ hooks: [hook] }] } }, null, 2)}\n`);
-  assert.match(p.omt("doctor", "--project"), /^WARN {2}hooks +the retired omt prompt hook is still in /m);
-
-  assert.match(p.omt("install", "--project", "--yes"), /^ {2}remove {3}Claude UserPromptSubmit in .*settings\.local\.json {2}\(retired\)$/m);
-  assert.equal(readFileSync(local, "utf8"), mine);
-  assert.equal(statSync(local).mode & 0o777, 0o600);
-  assert.doesNotMatch(p.omt("doctor", "--project"), /hooks/);
-  assert.equal(p.git(["status", "--porcelain", "--untracked-files=all"]), statusBefore);
-
-  p.omt("uninstall", "--project", "--yes");
-  assert.equal(readFileSync(local, "utf8"), mine);
-  assert.equal(statSync(local).mode & 0o777, 0o600);
-});

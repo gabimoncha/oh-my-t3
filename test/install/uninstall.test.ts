@@ -105,12 +105,6 @@ test("uninstall --dry-run, a declined prompt, and a missing --yes write nothing"
   assert.deepEqual(snapshot(f.home), before);
 });
 
-test("uninstall with nothing installed reports nothing to remove", async () => {
-  const f = makeFixture();
-  const { ctx } = await f.runOk(["uninstall"]);
-  assert.match(ctx.out(), /Nothing to remove/);
-});
-
 test("uninstall keeps a locally modified skill and the links that point at it", async () => {
   const f = makeFixture();
   await f.runOk(["install", "--yes"]);

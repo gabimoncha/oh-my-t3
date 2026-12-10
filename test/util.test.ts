@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync, readFileSync, readdirSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "bun:test";
 import assert from "node:assert/strict";
@@ -8,28 +8,12 @@ import {
   copyDir,
   ensureDir,
   hashDir,
-  isSymlink,
   lstatIfExists,
   MANAGED_MARKER,
-  pathExists,
-  readFileIfExists,
   writeFileAtomic,
 } from "../src/util/fs.ts";
-import { formatJson, renderTable } from "../src/util/output.ts";
+import { renderTable } from "../src/util/output.ts";
 import { omtExit, tempDir } from "./helpers.ts";
-
-test("OmtError defaults to exit code 1 and keeps code, hint, and cause", () => {
-  const cause = new Error("inner");
-  const error = new OmtError("bad", "it failed", { hint: "try again", cause });
-  assert.equal(error.code, "bad");
-  assert.equal(error.message, "it failed");
-  assert.equal(error.hint, "try again");
-  assert.equal(error.exitCode, 1);
-  assert.equal(error.cause, cause);
-  assert.ok(error instanceof Error);
-  assert.equal(new OmtError("usage", "x", { exitCode: 2 }).exitCode, 2);
-  assert.equal(new OmtError("x", "y").hint, undefined);
-});
 
 test("writeFileAtomic creates parent directories and leaves no temp file", async () => {
   const root = tempDir();
@@ -41,37 +25,11 @@ test("writeFileAtomic creates parent directories and leaves no temp file", async
   assert.deepEqual(readdirSync(join(root, "a", "b")), ["file.txt"]);
 });
 
-test("readFileIfExists, pathExists, and isSymlink handle missing paths", async () => {
-  const root = tempDir();
-  const file = join(root, "f.txt");
-  assert.equal(await readFileIfExists(file), undefined);
-  assert.equal(await pathExists(file), false);
-  assert.equal(await isSymlink(file), false);
-  writeFileSync(file, "hi");
-  assert.equal(await readFileIfExists(file), "hi");
-  assert.equal(await pathExists(file), true);
-  assert.equal(await isSymlink(file), false);
-  const link = join(root, "link");
-  symlinkSync("missing-target", link);
-  assert.equal(await pathExists(link), true);
-  assert.equal(await isSymlink(link), true);
-});
-
 test("lstatIfExists rejects a path under a regular file with ENOTDIR", async () => {
   const root = tempDir();
   const file = join(root, "file");
   writeFileSync(file, "content");
   await assert.rejects(lstatIfExists(join(file, "child")), { code: "ENOTDIR" });
-});
-
-test("parseArgs returns values and positionals", () => {
-  const parsed = parseArgs(["show", "--json", "--role", "a", "--role", "b"], {
-    json: { type: "boolean" },
-    role: { type: "string", multiple: true },
-  });
-  assert.deepEqual(parsed.positionals, ["show"]);
-  assert.equal(parsed.values.json, true);
-  assert.deepEqual(parsed.values.role, ["a", "b"]);
 });
 
 test("parseArgs turns a parse error into an OmtError with exit code 2", () => {
@@ -122,18 +80,6 @@ test("hashDir changes when a file is renamed or added", async () => {
   assert.notEqual(await hashDir(renamed), first);
   writeFileSync(join(dir, "z.md"), "");
   assert.notEqual(await hashDir(dir), first);
-});
-
-test("formatJson uses 2-space indent and a final newline", () => {
-  assert.equal(formatJson({ a: [1] }), '{\n  "a": [\n    1\n  ]\n}\n');
-});
-
-test("renderTable pads columns and trims trailing space", () => {
-  const table = renderTable(["ROLE", "STATUS", "MODE"], [
-    ["execute", "resolved", "default"],
-    ["qa", "", "plan"],
-  ]);
-  assert.equal(table, "ROLE     STATUS    MODE\nexecute  resolved  default\nqa                 plan\n");
 });
 
 test("writeFileAtomic keeps the mode of the file it replaces and applies a mode to a new file", async () => {

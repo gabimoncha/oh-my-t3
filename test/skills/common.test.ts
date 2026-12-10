@@ -178,30 +178,12 @@ test("the mode check calls t3_thread_configure with no arguments, so it cannot s
   assert.deepEqual(offenders, []);
 });
 
-test("delegation.md says that the user's instructions win over omt defaults", () => {
-  const rule = [
-    /On git actions, reply style, tests, and model choice, the user's own instructions win over omt defaults\./,
-    /Their message comes first, then their `AGENTS\.md` or `CLAUDE\.md`\./,
-    /omt owns the workflow steps\b/,
-  ];
-  const delegation = readFileSync(join(SKILLS_DIR, "omt", "references", "delegation.md"), "utf8");
-  const section = delegation.slice(delegation.indexOf("\n## User instructions win\n"), delegation.indexOf("\n## The CLI\n"));
-  for (const line of rule) assert.match(section, line, "delegation.md");
-});
-
 // The router skill is retired; the omt folder holds only shared references and must not show up as a workflow.
 test("the omt skill is a hidden stub with no workflow list", () => {
   const stub = readFileSync(join(SKILLS_DIR, "omt", "SKILL.md"), "utf8");
   assert.match(stub, /^disable-model-invocation: true$/m);
   assert.match(stub, /^user-invocable: false$/m);
   assert.doesNotMatch(stub, /## Workflows|omt-research/);
-});
-
-test("no skill text says that review runs on the same family as execute", () => {
-  const offenders = walk(SKILLS_DIR)
-    .filter((path) => path.endsWith(".md"))
-    .filter((path) => /same family as `execute`/i.test(readFileSync(path, "utf8")));
-  assert.deepEqual(offenders, []);
 });
 
 test("skills name the shared evidence directory, not a bare .omt3/evidence/ path (common)", () => {

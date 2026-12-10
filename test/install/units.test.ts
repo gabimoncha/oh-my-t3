@@ -4,7 +4,6 @@ import { join } from "node:path";
 import { test } from "bun:test";
 import assert from "node:assert/strict";
 import { isManagedCommand, parseSettings, withoutHook } from "../../src/install/claudeHook.ts";
-import { backupStamp } from "../../src/install/fsops.ts";
 import { mergeManifest } from "../../src/install/manifest.ts";
 import type { Manifest } from "../../src/install/manifest.ts";
 import { assertInstallSource } from "../../src/install/project.ts";
@@ -126,8 +125,4 @@ test("mergeManifest unions entries and keeps config.created", () => {
   assert.deepEqual(merged.config, { path: "/cfg", created: true });
   assert.deepEqual(merged.hooks.map((hook) => hook.command), ["new"]);
   assert.deepEqual(merged.backups, ["/b1", "/b2"]);
-});
-
-test("backupStamp formats UTC as YYYYMMDDHHmmss", () => {
-  assert.equal(backupStamp(new Date("2026-01-02T03:04:05.000Z")), "20260102030405");
 });

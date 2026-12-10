@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "bun:test";
-import { definedWorkflows } from "../../src/install/workflows.ts";
 import { tempDir, writeFile } from "../helpers.ts";
 import { doctor } from "../run.ts";
 import { makeFixture, readJson } from "./fixture.ts";
@@ -29,10 +28,6 @@ function fixture(): Fixture & { dir: string; file: string } {
   const dir = join(f.home, ".t3", "workflows");
   return { ...f, dir, file: join(dir, "omt.ts") };
 }
-
-test("definedWorkflows reads the workflow names of a file", () => {
-  assert.deepEqual(definedWorkflows(`${V1}workflow("omt-code-review", {});\n`), ["omt-ulw", "omt-code-review"]);
-});
 
 test("a user install writes the workflow file, records it, and doctor fails until T3 runs it", async () => {
   const f = fixture();

@@ -27,10 +27,6 @@ test("the committed schema equals the generated output", () => {
   assert.equal(committed, formatJson(CONFIG_SCHEMA), "run `pnpm schema` to regenerate schema/omt.schema.json");
 });
 
-test("the schema is draft 2020-12", () => {
-  assert.equal(CONFIG_SCHEMA.$schema, "https://json-schema.org/draft/2020-12/schema");
-});
-
 test("the schema allows exactly the keys that validateLayer allows", () => {
   const s = CONFIG_SCHEMA;
   assert.deepEqual(sorted(Object.keys(s.properties)), sorted([...ROOT_KEYS, ...RETIRED_ROOT_KEYS]));

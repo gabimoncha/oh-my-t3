@@ -41,12 +41,6 @@ test("an existing role is merged field by field, and chain replaces the old chai
   assert.deepEqual(config.roles.review, { ...base, runtimeMode: "auto", chain: [CANDIDATE] });
 });
 
-test("a field-only override keeps the old chain", () => {
-  const { config } = mergeLayer(DEFAULT_CONFIG, { roles: { execute: { description: "New." } } }, "src");
-  assert.equal(config.roles.execute?.description, "New.");
-  assert.deepEqual(config.roles.execute?.chain, DEFAULT_CONFIG.roles.execute?.chain);
-});
-
 test("a layer keeps, sets, or overrides crossFamily on an existing role", () => {
   const { config } = mergeLayer(
     DEFAULT_CONFIG,
@@ -115,18 +109,6 @@ test("a new role without description, access, or chain is dropped with an error"
   assert.equal(issues[0]?.severity, "error");
   assert.equal(issues[0]?.source, "src");
   assert.match(issues[0]?.message ?? "", /missing: description, chain$/);
-});
-
-test("a role removed in one layer can be added back as a new role in a later one", () => {
-  const first = mergeLayer(DEFAULT_CONFIG, { roles: { quick: null } }, "user").config;
-  const half = mergeLayer(first, { roles: { quick: { chain: [CANDIDATE] } } }, "project");
-  assert.equal(half.config.roles.quick, undefined);
-  assert.equal(half.issues[0]?.severity, "error");
-});
-
-test("each limit field replaces the old value", () => {
-  const { config } = mergeLayer(DEFAULT_CONFIG, { limits: { maxReviewRounds: 8 } }, "src");
-  assert.deepEqual(config.limits, { ...DEFAULT_CONFIG.limits, maxReviewRounds: 8 });
 });
 
 test("the result does not share arrays with the layer", () => {

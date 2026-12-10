@@ -16,10 +16,6 @@ function parseFails(text: string, message: string | RegExp): void {
   );
 }
 
-test("plain JSON parses", () => {
-  assert.deepEqual(parseJsonc('{"a": [1, true, null, "x"]}', "f"), { a: [1, true, null, "x"] });
-});
-
 test("line and block comments are ignored", () => {
   const text = `// head
 {

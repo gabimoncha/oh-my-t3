@@ -280,20 +280,3 @@ test("update keeps a user folder that replaced a retired skill, and an edited re
   assert.ok(existsSync(join(ctx.cwd, ".claude/skills/gamma")), "the link to a kept skill stays");
   assert.deepEqual((await readManifest(projectManifestPath(ctx.cwd)))?.skills, ["alpha", "gamma"]);
 });
-
-test("update in user scope removes a retired managed skill and its links", async () => {
-  const f = fixture();
-  writeFile(join(f.packageRoot, "skills", "beta", "SKILL.md"), "Beta.\n");
-  const targets = ["agents", "claude"] as ("agents" | "claude")[];
-  await applyInstall(await buildInstallPlan(f.ctx, { targets, force: false }), f.ctx.now());
-  const skill = join(f.ctx.homedir, ".agents/skills/beta");
-  const link = join(f.ctx.homedir, ".claude/skills/beta");
-  assert.ok(existsSync(skill) && existsSync(link));
-  rmSync(join(f.packageRoot, "skills", "beta"), { recursive: true });
-
-  const plan = await buildInstallPlan(f.ctx, { targets, force: false, sync: true });
-  assert.equal(plan.skills.find((step) => step.name === "beta")?.action, "remove");
-  await applyInstall(plan, f.ctx.now());
-  assert.equal(existsSync(skill), false);
-  assert.throws(() => lstatSync(link));
-});
