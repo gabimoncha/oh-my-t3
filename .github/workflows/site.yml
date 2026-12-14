@@ -9,12 +9,14 @@ on:
     paths:
       - "site/**"
       - "package.json"
+      - "mise.toml"
       - ".github/workflows/site.yml"
   push:
     branches: [main]
     paths:
       - "site/**"
       - "package.json"
+      - "mise.toml"
       - ".github/workflows/site.yml"
   workflow_dispatch:
 

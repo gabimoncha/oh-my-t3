@@ -2464,7 +2464,7 @@ The `github` job uses `GH_TOKEN: ${{ github.token }}`. It expects the 6 archives
 
 `.github/workflows/site.yml` (name `Site`):
 
-- Triggers: `pull_request` and `push` to `main` that change `site/**`, the root `package.json`, or `.github/workflows/site.yml`, and `workflow_dispatch`. A push or a pull request that changes no file in these paths does not start the workflow.
+- Triggers: `pull_request` and `push` to `main` that change `site/**`, the root `package.json`, the root `mise.toml` (which holds the `site:deploy` task), or `.github/workflows/site.yml`, and `workflow_dispatch`. A push or a pull request that changes no file in these paths does not start the workflow.
 - Job `check`, with `contents: read` and the concurrency group `site-check-<ref>` with `cancel-in-progress: true`. It runs in `site/`: checkout, mise, `bun install --frozen-lockfile`, `bun run typecheck`, `bun run build`, `bunx --bun playwright install --with-deps chromium webkit`, and `bun run e2e`. The job installs no Node: `site/bunfig.toml` sets `[run] bun = true`, so each package script runs its tools on Bun. When a step fails, it uploads `site/test-results/` as the artifact `site-e2e-report` for 7 days.
 - Job `deploy` needs `check` and runs only for a push or a manual start on `main`, never for a pull request. It has `contents: read`, the environment `site`, and the concurrency group `site-deploy` with `cancel-in-progress: false`, so two deploys never run at the same time. It runs in `site/`: checkout, mise, `bun install --frozen-lockfile`, and `mise run site:deploy`. The step reads `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` from the secrets. The token is an account token with `Workers Scripts Edit` on the account and `Workers Routes Edit` on the `omt3.dev` zone.
 
