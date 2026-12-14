@@ -4,6 +4,6 @@ coverage/
 .omt3/ledger.jsonl
 .omt3/evidence/
 .DS_Store
-.wrangler/
+.cloudflare/
 test-results/
 playwright-report/

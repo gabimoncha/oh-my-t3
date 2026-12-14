@@ -5,3 +5,9 @@ npm = "11.21.1"
 
 [env]
 _.path = ["{{config_root}}/bin"]
+
+# cf loads cloudflare.config.ts only on Node, and site/bunfig.toml runs package scripts on Bun.
+[tasks."site:deploy"]
+description = "Build the site and deploy it to Cloudflare with cf"
+dir = "{{config_root}}/site"
+run = "bun run build && node node_modules/cf/bin/cf deploy dist/client"
