@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { extname, join, normalize } from "node:path";
 
-// Serves the built site the way Cloudflare Pages does: files from dist/client, "/" as index.html,
+// Serves the built site the way Cloudflare static assets do (cloudflare.config.ts): files from dist/client, "/" as index.html,
 // and 404.html with status 404 for any other path.
 const root = join(import.meta.dirname, "..", "dist", "client");
 const port = Number(process.env.PORT ?? 4173);

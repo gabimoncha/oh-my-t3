@@ -1,6 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 
-// The tests run against the built site (bun run build), served like Cloudflare Pages serves it.
+// The tests run against the built site (bun run build), served the way Cloudflare static assets serve it.
 export default defineConfig({
   testDir: "e2e",
   // Not *.spec.ts: the root bun test would pick that name up.

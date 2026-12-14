@@ -2,18 +2,21 @@ name: Site
 
 # Checks the landing page in site/ on each pull request that changes it: type check, build, and
 # end-to-end tests in Chromium and WebKit. A push to main that changes the site runs the same
-# checks, then deploys to Cloudflare Pages. The owner can also start a deploy of main by hand.
+# checks, then deploys the Worker in site/cloudflare.config.ts with cf. The owner can also start
+# a deploy of main by hand.
 on:
   pull_request:
     paths:
       - "site/**"
       - "package.json"
+      - "mise.toml"
       - ".github/workflows/site.yml"
   push:
     branches: [main]
     paths:
       - "site/**"
       - "package.json"
+      - "mise.toml"
       - ".github/workflows/site.yml"
   workflow_dispatch:
 
@@ -91,33 +94,8 @@ jobs:
 
       - run: bun install --frozen-lockfile
 
-      - name: Ensure the Pages project exists
-        run: |
-          set -euo pipefail
-          projects="$RUNNER_TEMP/pages-projects.json"
-          bunx wrangler pages project list --json > "$projects"
-          if ! jq -e 'any(.[]; .["Project Name"] == "oh-my-t3")' "$projects" > /dev/null; then
-            bunx wrangler pages project create oh-my-t3 --production-branch main
-            bunx wrangler pages project list --json > "$projects"
-          fi
-          jq -e 'any(.[]; .["Project Name"] == "oh-my-t3" and (.["Project Domains"] | split(", ") | index("oh-my-t3.pages.dev") != null))' "$projects" > /dev/null
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-
       - name: Build and deploy
-        run: bun run deploy
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-
-      - name: Redirect the previous Pages address
-        run: |
-          redirect="$RUNNER_TEMP/previous-pages-redirect"
-          mkdir -p "$redirect"
-          printf '%s\n' '/* https://omt3.dev/:splat 301' > "$redirect/_redirects"
-          printf '%s\n' '<!doctype html><title>oh-my-t3</title><a href="https://omt3.dev">Visit oh-my-t3</a>' > "$redirect/index.html"
-          bunx wrangler pages deploy "$redirect" --project-name oh-my-t3code --branch main
+        run: mise run site:deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

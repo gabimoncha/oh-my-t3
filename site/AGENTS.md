@@ -24,7 +24,7 @@ Before you report done, run `typecheck`, `build`, and `e2e`, and look at the cha
 
 ## Deploy
 
-`.github/workflows/site.yml` deploys. A pull request that changes `site/` runs the checks. A push to `main` runs the checks and then deploys to Cloudflare Pages. Run `bun run deploy` yourself only when the owner asks for it.
+`.github/workflows/site.yml` deploys. A pull request that changes `site/` runs the checks. A push to `main` runs the checks and then deploys the Worker in `cloudflare.config.ts` with `cf`. Run `mise run site:deploy` yourself only when the owner asks for it. Use `cf` for Cloudflare, not Wrangler.
 
 ## Files
 
@@ -37,7 +37,7 @@ Before you report done, run `typecheck`, `build`, and `e2e`, and look at the cha
 | `src/components/metro.tsx` | The renderer for the animated metro pictures (`Draw`, `Metro`). |
 | `src/components/scenes.ts` | One scene for each skill. The hero uses the `omt-ulw` and `omt-code-review` scenes. |
 | `src/styles.css` | All styles. The design tokens are in `:root`. |
-| `e2e/site.e2e.ts` | The end-to-end tests. `e2e/serve.ts` serves `dist/client` the way Cloudflare Pages does. |
+| `e2e/site.e2e.ts` | The end-to-end tests. `e2e/serve.ts` serves `dist/client` the way the Worker's static assets do. |
 
 ## Animation
 
