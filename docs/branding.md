@@ -20,9 +20,12 @@ These strings identify existing installations. They retain their original values
 
 - The user config directory is `~/.config/oh-my-t3`, or `oh-my-t3` under `XDG_CONFIG_HOME`. `OMT_CONFIG_DIR` still overrides it. Earlier releases used `oh-my-t3code`.
 - Project state lives in `.omt3/`. Earlier releases used `.omt/`. omt still reads an old folder while the new one does not exist. The `OMT_*` environment variables stay the same.
-- Managed skill markers and manifests retain the package identity `oh-my-t3code`. The retired hook signature, shim signatures, and git exclude delimiters retain their existing text.
+- Managed skill markers and manifests record the package `oh-my-t3`. Earlier releases recorded `oh-my-t3code`, and omt reads both, because it never compares the field.
+- The shim signature and the git exclude delimiters still write the `oh-my-t3code` text, and omt also reads the `oh-my-t3` text. A later release writes `oh-my-t3`, once every supported omt reads it, so an older omt that still runs in a project, such as a pinned runner or a dev dependency, keeps managing them.
+- The retired hook signature keeps `# oh-my-t3code`, because omt only removes those entries.
+- The worktree setup runner keeps the `oh-my-t3code` header. omt compares an existing runner with the bundled one byte for byte, so the header changes with the next change of the runner, which flags every runner once anyway.
 - One-shot project shims continue to pin `omt3@<version>`. Public one-shot examples use `npx oh-my-t3`.
-- Release archives keep the prefix `oh-my-t3code-v`. Their executable is `omt`.
+- Release archives use the prefix `oh-my-t3-v`. Releases up to 0.10.0 used `oh-my-t3code-v`. Their executable is `omt`.
 - mise detection accepts both the old and new repository install directories. New commands use `github:gabimoncha/oh-my-t3`.
 - Updates keep the installed npm package name, except `oh-my-t3code`: `omt update` installs `oh-my-t3` and removes `oh-my-t3code`. Version discovery uses the primary `oh-my-t3` package.
 

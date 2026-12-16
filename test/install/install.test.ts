@@ -45,7 +45,7 @@ test("install creates managed skills, relative links, the starter config, and th
   for (const name of ["alpha", "beta"]) {
     const dir = join(f.agents, name);
     const marker = readJson(join(dir, MANAGED_MARKER));
-    assert.equal(marker.package, "oh-my-t3code");
+    assert.equal(marker.package, "oh-my-t3");
     assert.equal(marker.version, "0.1.0");
     assert.equal(marker.skill, name);
     assert.equal(marker.hash, await hashDir(join(f.packageRoot, "skills", name)));
@@ -63,7 +63,7 @@ test("install creates managed skills, relative links, the starter config, and th
   assert.equal(readFileSync(join(f.configDir, "config.jsonc"), "utf8"), USER_STARTER_CONFIG);
 
   const manifest = readJson(f.manifest);
-  assert.equal(manifest.package, "oh-my-t3code");
+  assert.equal(manifest.package, "oh-my-t3");
   assert.equal(manifest.installedAt, "2026-01-02T03:04:05.000Z");
   assert.equal(manifest.skillsRoot, f.agents);
   assert.deepEqual(manifest.skills, ["alpha", "beta"]);

@@ -3,7 +3,7 @@ import { basename, dirname, join } from "node:path";
 import pkg from "../../package.json" with { type: "json" };
 import { errorCode, hashDir, lstatIfExists, MANAGED_MARKER, pathExists, readFileIfExists, writeFileAtomic } from "../util/fs.ts";
 
-export const PACKAGE_NAME = "oh-my-t3code";
+export { PACKAGE_NAME } from "../brand.ts";
 
 export interface BundledSkill {
   name: string;
