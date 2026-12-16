@@ -50,7 +50,7 @@ mise checks the archive against the `SHA256SUMS` file of the release. mise puts 
 
 ### npm package
 
-The release script builds the same JavaScript file, `dist/cli.js`, and skills for the npm packages `oh-my-t3`, `oh-my-t3code`, and `omt3`. They have no dependencies. `oh-my-t3code` is deprecated, and `omt update` moves an install of it to `oh-my-t3`. From version `0.5.0`, `oh-my-t3` is another name for the package. The `oh-my-t3` package gives four commands: `omt`, `omt3`, `oh-my-t3code`, and `oh-my-t3`. All four run the same file. The file starts with `#!/usr/bin/env node`, so these commands need Node 22 or later on `PATH`. Bun 1.4.4 or later can also run the file, through `bunx` or `bun`.
+The release script builds the same JavaScript file, `dist/cli.js`, and skills for the npm packages `oh-my-t3` and `omt3`. They have no dependencies. The old package `oh-my-t3code` is deprecated, and 0.6.0 was its last release. `omt update` moves an install of it to `oh-my-t3`. The `oh-my-t3` package gives four commands: `omt`, `omt3`, `oh-my-t3code`, and `oh-my-t3`. All four run the same file. The file starts with `#!/usr/bin/env node`, so these commands need Node 22 or later on `PATH`. Bun 1.4.4 or later can also run the file, through `bunx` or `bun`.
 
 `mise use -g npm:oh-my-t3` installs the npm package through mise. To make mise install it with Bun instead of npm, set the mise setting first:
 

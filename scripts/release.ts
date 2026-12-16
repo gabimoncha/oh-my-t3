@@ -11,6 +11,7 @@ import { dirname, join, parse as parsePath, relative, resolve } from "node:path"
 import { parseArgs } from "node:util";
 import { PACKAGE_NAMES } from "../src/brand.ts";
 import { isWithin } from "../src/paths.ts";
+import { LEGACY_PACKAGE } from "../src/update/channel.ts";
 
 const USAGE = "Usage: bun scripts/release.ts [--target <platform>]... [--outdir <dir>]";
 const ROOT = resolve(import.meta.dir, "..");
@@ -171,5 +172,5 @@ console.log(`wrote ${relative(process.cwd(), join(githubDir, "SHA256SUMS"))}`);
 const rel = (path: string) => relative(process.cwd(), path) || ".";
 const quote = (text: string) => (/^[\w./-]+$/.test(text) ? text : `'${text.replaceAll("'", "'\\''")}'`);
 console.log(`\nPublish v${version} with these commands, in this order:`);
-for (const name of PACKAGE_NAMES) console.log(`  (cd ${quote(rel(join(outdir, "npm", name)))} && bun publish --access public)`);
+for (const name of PACKAGE_NAMES.filter((name) => name !== LEGACY_PACKAGE)) console.log(`  (cd ${quote(rel(join(outdir, "npm", name)))} && bun publish --access public)`);
 console.log(`  gh release create v${version} ${quote(rel(githubDir))}/*`);

@@ -374,7 +374,7 @@ Then run `omt uninstall --project --dry-run` without the pipe and read its outpu
 
 Do not judge the uninstall by `git status`. The other changes that it shows are the user's own work. Leave them alone.
 
-The project uninstall does not remove the CLI. To remove it too, use the command of its channel, such as `mise unuse -g github:gabimoncha/oh-my-t3`, `npm rm -g oh-my-t3code`, `pnpm rm -g oh-my-t3code`, `bun rm -g oh-my-t3code`, or `npm rm -D oh-my-t3code`. Ask the user first.
+The project uninstall does not remove the CLI. To remove it too, use the command of its channel, such as `mise unuse -g github:gabimoncha/oh-my-t3`, `npm rm -g oh-my-t3`, `pnpm rm -g oh-my-t3`, `bun rm -g oh-my-t3`, or `npm rm -D oh-my-t3`. Ask the user first.
 
 ## More
 

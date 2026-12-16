@@ -539,7 +539,7 @@ Other typed errors:
   - Provider-native background work cancelled by a restart is reported in the next turn as "Note: the T3 server restarted, and this background work was cancelled before it finished. It will not report back:" with up to 10 entries (`apps/server/src/orchestration-v2/RestartBackgroundNote.ts:84-97`).
 - Polling cost: `wait` polls the projection every 50 ms (`OrchestratorMcpService.ts:84`). `t3_thread_wait` polls every 250 ms (`ThreadManagementService.ts:662`).
 
-## 3. Implications for oh-my-t3code
+## 3. Implications for oh-my-t3
 
 This section is design advice. It is separate from the facts above.
 

@@ -1,4 +1,4 @@
-# T3 Code extension points for oh-my-t3code
+# T3 Code extension points for oh-my-t3
 
 > Note, 2026-10-18: this report reads a T3 Code source snapshot from before T3 Code v0.1.0, which was released on 2026-10-15. Two facts changed in v0.1.0:
 >
@@ -199,7 +199,7 @@ The Pi frontmatter fields come from `pi:packages/coding-agent/docs/skills.md:67-
 - T3 launches the registry agent or a local command with the configured arguments. Credentials and skills stay managed by the agent (`t3code:docs/user/providers-acp.md:20-35`).
 - Native hooks depend on the agent. Not found in T3.
 
-### 3.9 Lifecycle events per provider that oh-my-t3code can hook
+### 3.9 Lifecycle events per provider that oh-my-t3 can hook
 
 | Provider | Session start | User prompt submit | Stop or turn end | Tool use |
 | --- | --- | --- | --- | --- |
@@ -428,13 +428,13 @@ There is no CLI command to create threads or send messages. Searches run: `rg 'C
 - `.github` contains `actions`, `ISSUE_TEMPLATE`, `workflows`, `triage`, and related files. No plugin notes were found there.
 - Hook mentions in docs refer to provider-native hooks: Antigravity isolation (`t3code:docs/internals/providers.md:44`, `76-77`), "Opening a provider session can start MCP servers, run hooks" (`t3code:docs/internals/providers.md:54`), and Claude Stop hook feedback for `/goal` (`t3code:docs/internals/providers.md:125`).
 
-## 11. Implications for oh-my-t3code
+## 11. Implications for oh-my-t3
 
 This section is a recommendation. It is not a statement of fact.
 
 ### 11.1 Install plan per provider
 
-**Shared skills.** Keep one source directory owned by oh-my-t3code, for example `~/.oh-my-t3code/skills/<name>/SKILL.md`. Link or copy each skill into:
+**Shared skills.** Keep one source directory owned by oh-my-t3, for example `~/.oh-my-t3/skills/<name>/SKILL.md`. Link or copy each skill into:
 
 - `~/.agents/skills/<name>` for Codex, Cursor, OpenCode, and Pi.
 - `~/.claude/skills/<name>` for Claude. Claude does not read `~/.agents/skills`. This machine already uses this link pattern (`local:~/.claude/skills`).
@@ -444,7 +444,7 @@ Use frontmatter `name` equal to the directory name, plus `description`. Add `dis
 
 **claudeAgent.**
 
-- Write hooks into `~/.claude/settings.json` under `hooks` (user scope), or ship a Claude plugin and enable it through `enabledPlugins`. A plugin keeps oh-my-t3code entries separate from user entries (inferred).
+- Write hooks into `~/.claude/settings.json` under `hooks` (user scope), or ship a Claude plugin and enable it through `enabledPlugins`. A plugin keeps oh-my-t3 entries separate from user entries (inferred).
 - For instances with a custom `homePath`, write to `<homePath>/settings.json` too.
 - Useful events: `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `Stop`, `SubagentStop`.
 - Project scope: `.claude/settings.json` and `.claude/skills`.
@@ -463,14 +463,14 @@ Use frontmatter `name` equal to the directory name, plus `description`. Add `dis
 
 **pi.**
 
-- Install an extension at `~/.pi/agent/extensions/oh-my-t3code/index.ts`, or publish a Pi package and add it to `~/.pi/agent/settings.json`.
+- Install an extension at `~/.pi/agent/extensions/oh-my-t3/index.ts`, or publish a Pi package and add it to `~/.pi/agent/settings.json`.
 - Use `session_start`, `input`, `before_agent_start`, `tool_call`, `tool_result`, `agent_settled`.
 - Do not register tools named `mcp__t3-code__*`. T3's extension owns that prefix.
 - Skills: `~/.agents/skills` or `~/.pi/agent/skills`.
 
 **opencode.**
 
-- Install a plugin file at `~/.config/opencode/plugin/oh-my-t3code.ts`, or add an npm plugin to the `plugin` key of `~/.config/opencode/opencode.json` (the global config path is inferred from OpenCode's `Global.Path.config`).
+- Install a plugin file at `~/.config/opencode/plugin/oh-my-t3.ts`, or add an npm plugin to the `plugin` key of `~/.config/opencode/opencode.json` (the global config path is inferred from OpenCode's `Global.Path.config`).
 - Use `chat.message`, `tool.execute.before`, `tool.execute.after`, `event`, `shell.env`.
 - Skills: `~/.agents/skills`.
 

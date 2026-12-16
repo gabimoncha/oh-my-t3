@@ -1,4 +1,4 @@
-# oh-my-openagent (OmO): orchestration design for oh-my-t3code
+# oh-my-openagent (OmO): orchestration design for oh-my-t3
 
 Source: clone of https://github.com/code-yeongyu/oh-my-openagent, commit `eff0416` (merge of PR #9490). All file paths below are relative to the clone root. The repo is under the Sustainable Use License 1.0, so this report paraphrases designs and copies no code or prompt bodies.
 
@@ -690,7 +690,7 @@ Other rules:
 
 `comment-checker`, `lsp`, `rules`, `teammode` (Orch), `ulw-loop` (Orch), `ulw-plan` (Orch), `ultrawork` (Orch, generated), `lcx-doctor`, `lcx-report-bug`, and `lcx-contribute-bug-fix` (`packages/omo-codex/plugin/components/*/skills`).
 
-## 13. Implications for oh-my-t3code
+## 13. Implications for oh-my-t3
 
 This section is recommendation, not fact. T3 capabilities are taken from the T3 tool descriptions available to this session. I did not call any T3 tool, so each T3 claim below is from tool documentation and needs a check.
 
@@ -737,8 +737,8 @@ Note, 2026-10-28: the workflow fold rejects option B of rank 6 for omt: no flow 
 
 ### 13.3 Design notes to carry over
 
-- Fail closed on identity. OmO never continues a run when it cannot prove which session owns it (`ulw-loop/index.ts:222-227`). oh-my-t3code state should key on the T3 thread id.
-- Prefix session ids by harness, as Boulder does (`opencode:`, `codex:`, `senpi:`). oh-my-t3code can use `t3:<threadId>`.
+- Fail closed on identity. OmO never continues a run when it cannot prove which session owns it (`ulw-loop/index.ts:222-227`). oh-my-t3 state should key on the T3 thread id.
+- Prefix session ids by harness, as Boulder does (`opencode:`, `codex:`, `senpi:`). oh-my-t3 can use `t3:<threadId>`.
 - Keep directive text in Markdown read at runtime, with one canonical source. OmO generates edition copies from `packages/prompts-core` and pins byte identity with tests.
 - Put all hook and CLI state writes behind a lock with atomic tmp-and-rename writes, as every OmO store does.
 
@@ -748,8 +748,8 @@ Note, 2026-10-28: the workflow fold rejects option B of rank 6 for omt: no flow 
 2. Does `delegate_task` push a completion into the parent thread, or must the parent call `task_status`? OmO's design assumes a push. The T3 instructions mention a wake only for `watch_pull_request`.
 3. Can a running delegated task be steered (OmO `task_send`)? The T3 instructions say not to use `t3_thread_send` on a `childThreadId` for review rounds. Whether steering a worker that way is supported is unclear.
 4. Does `delegate_task` accept a read-only flag, a tool allowlist, or a working directory? This decides how the read-only roles and per-wave worktrees map.
-5. How do Codex-native `create_goal` and an oh-my-t3code goal store coexist in a Codex-backed T3 thread? The Codex edition steers Codex goals with a hook. oh-my-t3code may need its own store for Claude threads.
+5. How do Codex-native `create_goal` and an oh-my-t3 goal store coexist in a Codex-backed T3 thread? The Codex edition steers Codex goals with a hook. oh-my-t3 may need its own store for Claude threads.
 6. Senpi is outside this clone, so the Native `create_goal` and `update_goal` definitions were not found. Searches: `rg -l create_goal packages --type ts` found only callers and hooks.
-7. No DAG runner exists in the Codex edition (section 8.7). Is a DAG worth building for oh-my-t3code, or are waves of parallel tasks enough?
+7. No DAG runner exists in the Codex edition (section 8.7). Is a DAG worth building for oh-my-t3, or are waves of parallel tasks enough?
 8. The model ids in OmO chains (for example `gpt-6-astra`, `claude-fable-5-1`) were taken as written. They must be mapped to T3 provider instance ids from `orchestrator_capabilities`.
-9. License. The Sustainable Use License limits commercial redistribution. oh-my-t3code must re-implement these designs, not copy files. Legal review is open.
+9. License. The Sustainable Use License limits commercial redistribution. oh-my-t3 must re-implement these designs, not copy files. Legal review is open.

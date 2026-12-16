@@ -1,4 +1,4 @@
-# deepseek-harness (dsh) research for oh-my-t3code
+# deepseek-harness (dsh) research for oh-my-t3
 
 Snapshot: deepseek-harness clone at commit `5badb15` (`git -C deepseek-harness log --oneline -1`), version `0.2.1-alpha.1` (`dsh:package.json:3`). Research date: 2026-10-07.
 

@@ -1,4 +1,4 @@
-# oh-my-pi (omp) research for oh-my-t3code
+# oh-my-pi (omp) research for oh-my-t3
 
 Snapshot: oh-my-pi clone at commit `d0cc523` (`git -C oh-my-pi log --oneline -1`). Upstream pi clone at commit `1144973`. Research date: 2026-10-06.
 
@@ -24,7 +24,7 @@ One detail in the note needs a correction. The note says the marketplace is "com
 
 ## 1. Summary
 
-- The `task` tool fans out subagents in one call with a shared `context` string and a `tasks[]` array (`oh-my-pi:docs/tools/task.md:33-36`). This is the core multi-agent design. oh-my-t3code can copy the shape on top of parallel `delegate_task` calls.
+- The `task` tool fans out subagents in one call with a shared `context` string and a `tasks[]` array (`oh-my-pi:docs/tools/task.md:33-36`). This is the core multi-agent design. oh-my-t3 can copy the shape on top of parallel `delegate_task` calls.
 - Agents are Markdown files with YAML frontmatter. The fields are `name`, `description`, `tools`, `spawns`, `model`, `thinking-level`, `output`, `blocking`, `autoloadSkills`, `read-summarize`, `prewalk`, and `advisor` (`oh-my-pi:docs/task-agent-discovery.md:25-48`). This format is small and easy to adopt.
 - An agent names a model role, not a model (`model: "@smol"`). Config maps roles to models (`oh-my-pi:docs/task-agent-discovery.md:50-75`). This indirection is the most useful idea for a cross-provider orchestrator.
 - Subagent results can be schema-validated. The schema comes from the call, then the agent frontmatter, then the parent (`oh-my-pi:docs/tools/task.md:48-49,109`). Results are files addressed as `agent://<id>`, with JSON-path reads like `agent://<id>/findings/0` (`oh-my-pi:docs/tools/task.md:89-94`).
@@ -480,7 +480,7 @@ Providers in priority order (`oh-my-pi:docs/skills.md:87-102`):
 - The adapter marks pi subagents as visible but not waitable, closable, or forkable. Its comment says T3 delegation uses `delegate_task` (`t3code:apps/server/src/orchestration-v2/Adapters/PiAdapterV2.ts:183-192`).
 - I found no omp adapter in T3. The adapter list holds Acp, AcpRegistry, Antigravity, Claude, Codex, Cursor, Devin, Grok, OpenCode, and Pi (`ls t3code:apps/server/src/orchestration-v2/Adapters`).
 
-## 3. Implications for oh-my-t3code
+## 3. Implications for oh-my-t3
 
 This section is analysis. It is not a list of facts from the clones.
 
@@ -501,7 +501,7 @@ This section is analysis. It is not a list of facts from the clones.
 | 1 | Model roles (`@smol`, `@slow`, `@task`, custom roles) | Not provided. `delegate_task` takes a concrete provider and model. | Re-create. Add a `roles.yml` that maps role names to T3 `{ providerInstanceId, model, effort }`. A small CLI resolves a role against `orchestrator_capabilities`. Skills refer to roles, never to model ids. |
 | 2 | Agent definitions (frontmatter Markdown) and bundled agents | Not provided. | Re-create. Use omp's field set minus loop-only fields: `name`, `description`, `model` (role list), `tools` (as a prompt constraint), `output` (schema), `mode` (read-only or edit). Ship `scout`, `reviewer`, `security-reviewer`, `worker`, and `fast-worker` as Markdown in a skill folder. The CLI renders the system prompt plus task into one `delegate_task` prompt. |
 | 3 | Batch fan-out with shared `context` | Partly. An agent can call `delegate_task` several times. | Re-create as a skill convention. One shared context block plus one brief per child. Each brief has a `solutionSpace` line. The CLI caps concurrency. |
-| 4 | Schema-validated results and `agent://` reads | Not provided as far as I can see. | Re-create in the CLI. Append the schema and a "reply with one JSON block" rule to each brief. Validate the reply. Retry once with the validation error. Store results under `.oh-my-t3code/runs/<id>/<agent>.json` so a parent can read one field without reloading all output. |
+| 4 | Schema-validated results and `agent://` reads | Not provided as far as I can see. | Re-create in the CLI. Append the schema and a "reply with one JSON block" rule to each brief. Validate the reply. Retry once with the validation error. Store results under `.oh-my-t3/runs/<id>/<agent>.json` so a parent can read one field without reloading all output. |
 | 5 | `/review` recipe | Not provided. | Re-create as a skill. Use omp's reviewer-count table and file grouping by locality. Use the reviewer output schema. Route reviewers to the other model family through roles. |
 | 6 | Fallback chains on 429 or quota | Not provided at the orchestration layer (inferred). | Re-create in the CLI. A role holds an ordered list. When `task_status` reports a provider failure, re-delegate to the next entry. Keep omp's rule that the fallback is temporary. |
 | 7 | Vibe director (spawn, send, wait, kill, list) | Mostly provided by `delegate_task`, `task_status`, and `task_cancel`. | Re-create only the prompt. A "director" skill teaches one worker per workstream, self-contained briefs, draft on the fast role, escalate to the good role, and verify by reading touched files. Follow-up "send" is a new `delegate_task` round with prior context, as the T3 rules require. |
@@ -513,12 +513,12 @@ This section is analysis. It is not a list of facts from the clones.
 | 13 | Prewalk | Not provided. | Re-create as a pattern inside the plan skill. The strong role writes the plan and the first edit. A cheaper role continues. This needs two delegated tasks, not a live model switch. |
 | 14 | `/green` CI loop | `watch_pull_request` exists. | Re-create as a skill around `watch_pull_request`. Use omp's procedure and the rule to re-watch each new HEAD. |
 | 15 | Isolation and merge-back | Provided by `t3_thread_launch` with a worktree strategy and `t3_thread_merge_back`. | Do not re-create. Document when to use a worktree thread for an editing child. omp's patch-versus-branch choice can inform the docs. |
-| 16 | Agent Hub | T3 UI shows threads and subagents. | Does not fit. A `oh-my-t3code status` CLI command can list runs from the results directory. |
-| 17 | Marketplace and plugin format | Not in T3. | Partial fit. Publish oh-my-t3code skills as a Claude-compatible plugin with `.claude-plugin/marketplace.json`. omp, Claude Code, and pi readers can then find it (inferred). Use `SKILL.md` folders, not hooks, because omp does not read Claude `hooks.json`. |
+| 16 | Agent Hub | T3 UI shows threads and subagents. | Does not fit. A `oh-my-t3 status` CLI command can list runs from the results directory. |
+| 17 | Marketplace and plugin format | Not in T3. | Partial fit. Publish oh-my-t3 skills as a Claude-compatible plugin with `.claude-plugin/marketplace.json`. omp, Claude Code, and pi readers can then find it (inferred). Use `SKILL.md` folders, not hooks, because omp does not read Claude `hooks.json`. |
 | 18 | TTSR stream rules | Not in T3. | Does not fit. It needs stream interception inside the agent loop. |
 | 19 | IRC bus and agent revival | Not in T3. | Does not fit. Use new `delegate_task` rounds or `t3_thread_send` to top-level threads. |
 | 20 | Checkpoint and rewind | Not in T3. | Does not fit. It edits the harness's own context. |
-| 21 | Extensions API, hooks, TS commands | T3 injects its own pi extension. | Does not fit oh-my-t3code's scope. A pi extension could expose oh-my-t3code tools inside pi threads later. |
+| 21 | Extensions API, hooks, TS commands | T3 injects its own pi extension. | Does not fit oh-my-t3's scope. A pi extension could expose oh-my-t3 tools inside pi threads later. |
 
 Note, 2026-10-28: omt built rows 8 and 9 as the omt-loop skill, and the workflow fold removed it. The main thread now waits for children inside its turn, so no flow repeats a prompt with `schedule_task`. See [the workflow fold design](../design/workflow-fold.md).
 
@@ -536,7 +536,7 @@ Note, 2026-10-28: omt built rows 8 and 9 as the omt-loop skill, and the workflow
 5. Can a `schedule_task` run delete its own schedule when a condition halts? `/loop` and goal mode need a clean stop.
 6. Can a delegated child run in a worktree? Or must editing children be top-level threads from `t3_thread_launch`?
 7. Which skill roots do the Claude and Codex providers read inside T3? Does `~/.agents/skills` work for all of them?
-8. Should oh-my-t3code ship a pi extension? T3 already injects one. A second extension would add oh-my-t3code tools to pi threads.
+8. Should oh-my-t3 ship a pi extension? T3 already injects one. A second extension would add oh-my-t3 tools to pi threads.
 9. omp has no T3 adapter. Is an omp adapter planned? If yes, omp's own `task` tool would compete with `delegate_task`.
 10. I did not read `/plan-review`, `/guided-goal`, or the workpool semantics. They may hold more patterns.
-11. The isolation merge label says `--no-ff` while the code cherry-picks (`oh-my-pi:CA/task/settings.ts:128`, `oh-my-pi:CA/task/worktree.ts:943`). This matters only if oh-my-t3code copies the branch merge mode.
+11. The isolation merge label says `--no-ff` while the code cherry-picks (`oh-my-pi:CA/task/settings.ts:128`, `oh-my-pi:CA/task/worktree.ts:943`). This matters only if oh-my-t3 copies the branch merge mode.
