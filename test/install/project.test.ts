@@ -247,6 +247,12 @@ test("install and uninstall --project manage a shim and an exclude block that ca
   assert.match(readFileSync(shim, "utf8"), /^# oh-my-t3code project shim$/m);
   assert.equal(readFileSync(f.exclude, "utf8"), `first\n${block(f.project, ...SKILL_ENTRIES, ...CREATED_OMT)}\nlast\n`);
 
+  // Blocks under both names for one root collapse into one, wherever the old entry is.
+  const legacy = block(f.project, "/legacy-entry");
+  for (const text of [`first\n${next}\nmid\n${legacy}\nlast\n`, `first\n${legacy}\nmid\n${next}\nlast\n`]) {
+    assert.equal(withExcludeBlock(text, f.project, ["/x"]), `first\n${block(f.project, "/x")}\nmid\nlast\n`);
+  }
+
   writeFileSync(f.exclude, `first\n${next}\nlast\n`);
   await f.runOk(["uninstall", "--project", "--yes"]);
   assert.ok(!existsSync(shim));

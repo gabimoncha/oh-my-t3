@@ -348,7 +348,8 @@ function removeBlocks(lines: string[], roots: string[]): { removed: boolean; rem
 }
 
 // Replaces the root's block in place, or the block of a stale root (an old path of the same
-// project), or appends a new block. Other blocks of the stale roots go. Every other line stays.
+// project), or appends a new block. Other blocks of the root and the stale roots go, such as a block
+// under the other marker name. Every other line stays.
 export function withExcludeBlock(text: string | undefined, root: string, entries: string[], stale: string[] = []): string {
   const current = text ?? "";
   const block = [excludeBegin(root), ...entries, excludeEnd(root)];
@@ -359,9 +360,12 @@ export function withExcludeBlock(text: string | undefined, root: string, entries
     const prefix = current === "" || current.endsWith("\n") ? current : `${current}\n`;
     return `${prefix}${block.join("\n")}\n`;
   }
-  lines.splice(range[0], range[1] - range[0] + 1, ...block);
-  removeBlocks(lines, stale.filter((other) => other !== root));
-  return `${lines.join("\n")}${current.endsWith("\n") ? "\n" : ""}`;
+  // Each side is cleaned on its own, so no block pairs a BEGIN before the new block with an END after it.
+  const before = lines.slice(0, range[0]);
+  const after = lines.slice(range[1] + 1);
+  removeBlocks(before, [root, ...stale]);
+  removeBlocks(after, [root, ...stale]);
+  return `${[...before, ...block, ...after].join("\n")}${current.endsWith("\n") ? "\n" : ""}`;
 }
 
 // Removes the blocks of the given roots. When the last block of the file goes and the install added
