@@ -1,6 +1,6 @@
 // Writes the release artifacts under <outdir>:
 // - npm/<package>/: identical npm packages under each supported name.
-// - github/oh-my-t3code-v<version>-<platform>.tar.gz: one archive per platform, with omt at the root.
+// - github/oh-my-t3-v<version>-<platform>.tar.gz: one archive per platform, with omt at the root.
 // - github/SHA256SUMS: one checksum line per archive.
 // It builds into <outdir>/build, so each outdir has its own build. It publishes nothing: the release workflow (.github/workflows/release.yml) or the owner publishes.
 import { createHash } from "node:crypto";
@@ -154,7 +154,7 @@ for (const name of PACKAGE_NAMES) {
 await mkdir(githubDir, { recursive: true });
 const sums: string[] = [];
 for (const platform of platforms) {
-  const archive = `oh-my-t3code-v${version}-${platform}.tar.gz`;
+  const archive = `oh-my-t3-v${version}-${platform}.tar.gz`;
   // A staging directory holds only omt, so the archive has omt at its root and nothing else.
   const stage = await mkdtemp(join(buildDir, "stage-"));
   await cp(join(buildDir, "bin", PLATFORMS[platform] as string, "omt"), join(stage, "omt"));

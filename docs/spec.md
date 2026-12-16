@@ -1808,8 +1808,10 @@ Retired skills. A retired skill is a skill that an earlier install of the scope 
 A directory is managed when it contains `.omt-managed.json`:
 
 ```json
-{ "package": "oh-my-t3code", "version": "0.1.0", "skill": "omt-ulw", "hash": "<sha256>" }
+{ "package": "oh-my-t3", "version": "0.1.0", "skill": "omt-ulw", "hash": "<sha256>" }
 ```
+
+Releases up to 0.10.0 wrote `"package": "oh-my-t3code"` in the marker and the manifest. No code compares the field, so both count.
 
 The hash is SHA-256 over the sorted relative paths and the contents of a skill directory. The marker file itself is not part of the hash, and neither is any file named `.DS_Store` (Finder writes these). The marker stores the hash of the files as installed, which equals the source hash at install time.
 
@@ -1851,7 +1853,7 @@ After a run of `omt install` or the sync, the manifest records no hook, except t
 
 ```json
 {
-  "package": "oh-my-t3code",
+  "package": "oh-my-t3",
   "version": "0.1.0",
   "installedAt": "<ISO timestamp>",
   "skillsRoot": "<agents root>",
@@ -1937,7 +1939,7 @@ Skills and links that were in place before the install. A repository can track a
 
 Shim inspection rejects text over 65,536 characters. Channel detection rejects CLI paths over 32,768 characters and uses path segments for global install layouts.
 
-The shim is `<root>/.omt3/bin/omt`, with mode 0755. Its second line is the signature. Its body depends on the run mode of the CLI that installs it (section 5).
+The shim is `<root>/.omt3/bin/omt`, with mode 0755. Its second line is the signature, `# oh-my-t3code project shim`. A shim whose second line is `# oh-my-t3 project shim` is also managed, because a later release writes that signature and an older omt may still run in the project. Its body depends on the run mode of the CLI that installs it (section 5).
 
 In source mode, the shim runs the recorded `src/cli.ts` with the recorded Bun. When that Bun is gone, it uses `bun` on `PATH`, so a Bun upgrade does not break the shim:
 
@@ -2042,7 +2044,7 @@ Worktrees share one exclude file, so each root has its own block, with the root 
 # <<< oh-my-t3code project install: <root> <<<
 ```
 
-The block runs from a BEGIN marker of the root to the next END marker of the root. A BEGIN marker without an END marker after it is no block: the install appends a new block, and no edit ever deletes to the end of the file.
+The markers may also name `oh-my-t3` instead of `oh-my-t3code`, as a later release writes them. Both count, and a BEGIN marker pairs only with an END marker of the same name. The install writes the `oh-my-t3code` markers and replaces a block of either name. The block runs from a BEGIN marker of the root to the next END marker of the root. A BEGIN marker without an END marker after it is no block: the install appends a new block, and no edit ever deletes to the end of the file.
 
 The block always lists each skill copy and each link that the manifest records, except the existing ones, the scratch directories `/.agents/.omt-*/` of section 14.3, then `/.omt3/bin/`, `/.omt3/install.json`, and `/.omt3/backups/`. It also lists each file that an install created: `/.omt3/config.jsonc`, `/.omt3/.gitignore`, and `/.claude/settings.local.json`. It lists no directory that only holds those entries, such as `/.omt3/` or `/.omt3/plans/`, because git never shows an empty directory. So a new file in `.omt3/` of another worktree shows in git. A plan in `.omt3/plans/` does not, because `.omt3/.gitignore` holds `plans/`.
 
@@ -2411,7 +2413,7 @@ The npm packages get only the files that `git ls-files -- skills` lists.
 The script writes these paths under `<outdir>`:
 
 - `npm/oh-my-t3/`, `npm/oh-my-t3code/`, and `npm/omt3/`. The three directories are identical except the `name` field. Each holds `package.json`, `dist/cli.js` (mode 0755), `skills/`, `assets/icon.svg`, `assets/banner.png`, `README.md`, and `LICENSE`. The `package.json` has the repository version, the description, `type: "module"`, the license, the repository, the homepage, `bin: { "omt": "dist/cli.js", "omt3": "dist/cli.js", "oh-my-t3code": "dist/cli.js", "oh-my-t3": "dist/cli.js" }`, `files: ["dist", "skills", "assets", "README.md", "LICENSE"]`, and `engines.node: ">=22"`. It has no dependencies and no scripts. `dist/cli.js` reads `skills/` from the package root (section 5). The packages hold no `templates/`, because `dist/cli.js` inlines the worktree setup runner (section 5.11).
-- `github/oh-my-t3code-v<version>-<platform>.tar.gz` for each platform. The archive holds only `omt` (mode 0755) at its root.
+- `github/oh-my-t3-v<version>-<platform>.tar.gz` for each platform. Releases up to 0.10.0 used the prefix `oh-my-t3code-v`. mise picks an asset by platform, and ranks a name that starts with the repository name higher. The archive holds only `omt` (mode 0755) at its root.
 - `github/SHA256SUMS`, with one `<sha256>  <archive name>` line per archive, so `shasum -a 256 -c SHA256SUMS` checks them.
 
 The script publishes nothing. At the end it prints the owner's publish commands, in this order:

@@ -233,6 +233,32 @@ test("the exclude block replaces an older block and keeps every other line", asy
   assert.equal(withoutExcludeBlocks("a\nb\n", ["/r"]), "a\nb\n");
 });
 
+// A later release writes the oh-my-t3 names. An older omt that still runs in the project must manage them.
+test("install and uninstall --project manage a shim and an exclude block that carry the oh-my-t3 names", async () => {
+  const f = projectFixture();
+  const shim = join(f.project, ".omt3", "bin", "omt");
+  mkdirSync(dirname(shim), { recursive: true });
+  writeFileSync(shim, '#!/bin/sh\n# oh-my-t3 project shim\nexec bunx omt3@0.1.0 "$@"\n', { mode: 0o755 });
+  const next = `# >>> oh-my-t3 project install: ${f.project} >>>\n/old-entry\n# <<< oh-my-t3 project install: ${f.project} <<<`;
+  writeFileSync(f.exclude, `first\n${next}\nlast\n`);
+
+  const { ctx } = await f.runOk(["install", "--project", "--yes"]);
+  assert.doesNotMatch(ctx.out(), /conflict/);
+  assert.match(readFileSync(shim, "utf8"), /^# oh-my-t3code project shim$/m);
+  assert.equal(readFileSync(f.exclude, "utf8"), `first\n${block(f.project, ...SKILL_ENTRIES, ...CREATED_OMT)}\nlast\n`);
+
+  // Blocks under both names for one root collapse into one, wherever the old entry is.
+  const legacy = block(f.project, "/legacy-entry");
+  for (const text of [`first\n${next}\nmid\n${legacy}\nlast\n`, `first\n${legacy}\nmid\n${next}\nlast\n`]) {
+    assert.equal(withExcludeBlock(text, f.project, ["/x"]), `first\n${block(f.project, "/x")}\nmid\nlast\n`);
+  }
+
+  writeFileSync(f.exclude, `first\n${next}\nlast\n`);
+  await f.runOk(["uninstall", "--project", "--yes"]);
+  assert.ok(!existsSync(shim));
+  assert.equal(readFileSync(f.exclude, "utf8"), "first\nlast\n");
+});
+
 test("install --project without .git prints a note and writes no block", async () => {
   const f = projectFixture(false);
   mkdirSync(join(f.project, ".omt3"));
