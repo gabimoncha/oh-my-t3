@@ -509,7 +509,7 @@ function Footer() {
       <hr />
       <div className="footer-row">
         <p>
-          <span>oh-my-t3</span> <span className="meta">MIT license</span>
+          <span>oh-my-t3</span> <span className="meta">MITNC-1.0 license</span>
         </p>
         <ul>
           <li>
