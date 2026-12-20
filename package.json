@@ -4,7 +4,7 @@
   "private": true,
   "description": "Roles, briefs, plans, and review loops for agents that run in T3 Code.",
   "type": "module",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "repository": "github:gabimoncha/oh-my-t3",
   "homepage": "https://omt3.dev",
   "packageManager": "bun@1.4.4",
