@@ -345,7 +345,7 @@ export interface BriefJsonOutput {
     clientRequestId?: string; // present when --plan and --unit are given
   };
   fallbacks: ResolvedTarget[]; // not a delegate_task field; the targets after this one, in order
-  targetKey: string; // the chosen target, such as codex/gpt-6.2-astra; the caller passes it to --tried for the next fallback
+  targetKey: string; // the chosen target, such as codex/gpt-6.3-astra; the caller passes it to --tried for the next fallback
 }
 
 export type T3DriverStatus = "enabled" | "disabled" | "unknown";
@@ -570,15 +570,15 @@ It prints one line per path: `create <path>`, `update <path>`, or `exists <path>
 
 ### 5.3 `omt roles` and `omt route`
 
-`omt roles` loads the config, applies the selected profile, resolves every role (or only the roles named with `--role`), and prints a table. In this example, the capabilities show Grok as disabled, and a project config sets a custom `oracle` chain with the candidates `grok/grok-build` and `codex-pro/gpt-6.2-astra`. The second candidate names only the provider `codex-pro`, without a `driver`.
+`omt roles` loads the config, applies the selected profile, resolves every role (or only the roles named with `--role`), and prints a table. In this example, the capabilities show Grok as disabled, and a project config sets a custom `oracle` chain with the candidates `grok/grok-build` and `codex-pro/gpt-6.3-astra`. The second candidate names only the provider `codex-pro`, without a `driver`.
 
 ```text
 ROLE         STATUS      TARGET                                         ACCESS     MODE     CROSS
-execute      resolved    claudeAgent/claude-opus-5-5 effort=medium      edit       default  no
-review       resolved    codex/gpt-6.2-astra reasoningEffort=high       edit       default  yes
+execute      resolved    claudeAgent/claude-opus-5-6 effort=medium      edit       default  no
+review       resolved    codex/gpt-6.3-astra reasoningEffort=high       edit       default  yes
 oracle       unavailable -                                              edit       default  yes
   candidate 1 grok/grok-build: provider grok cannot run child tasks: Provider instance is disabled.
-  candidate 2 codex-pro/gpt-6.2-astra: provider instance codex-pro is not registered in T3
+  candidate 2 codex-pro/gpt-6.3-astra: provider instance codex-pro is not registered in T3
 ```
 
 `MODE` is the role's `interactionMode`. `CROSS` is `yes` when the role has `crossFamily: true`, else `no`. Under each role, the table prints one indented line per failure reason of the candidates before the chosen one, and the notes of the chosen candidate. For an unavailable role it prints the reason of every candidate. Later candidates are not shown.
@@ -597,12 +597,12 @@ A footer line says either `verified against orchestrator_capabilities` or `unver
   "access": "edit",
   "result": "review",
   "delegateTask": {
-    "target": { "providerInstanceId": "claudeAgent", "model": "claude-opus-5-5", "options": { "effort": "high" } },
+    "target": { "providerInstanceId": "claudeAgent", "model": "claude-opus-5-6", "options": { "effort": "high" } },
     "role": "review",
     "interactionMode": "default",
     "runtimeMode": "inherit"
   },
-  "fallbacks": [{ "providerInstanceId": "codex", "model": "gpt-6.2-astra", "options": { "reasoningEffort": "high" } }],
+  "fallbacks": [{ "providerInstanceId": "codex", "model": "gpt-6.3-astra", "options": { "reasoningEffort": "high" } }],
   "notes": ["cross-family: worker family codex; other families first"]
 }
 ```
@@ -649,7 +649,7 @@ Without `--json`, the command prints the rendered brief (section 9). With `--jso
   "delegateTask": {
     "task": "<rendered brief>",
     "title": "review U3 r2: token refresh",
-    "target": { "providerInstanceId": "claudeAgent", "model": "claude-opus-5-5", "options": { "effort": "high" } },
+    "target": { "providerInstanceId": "claudeAgent", "model": "claude-opus-5-6", "options": { "effort": "high" } },
     "role": "review",
     "interactionMode": "plan",
     "runtimeMode": "inherit",
@@ -1216,15 +1216,15 @@ For a role without `crossFamily`, candidate 2 runs only when T3 refuses candidat
 
 | Role | Access | Result | t3Role | Mode | crossFamily | Chain (driver/model effort) |
 | --- | --- | --- | --- | --- | --- | --- |
-| `explore` | read-only | research | research | plan | false | codex/gpt-6.2-sol low, claudeAgent/claude-sonnet-5-5 low |
-| `research` | read-only | research | research | plan | false | codex/gpt-6.2-sol medium, claudeAgent/claude-sonnet-5-5 medium |
-| `plan-review` | read-only | review | review | plan | true | codex/gpt-6.2-astra high, claudeAgent/claude-fable-5-2 high |
-| `execute` | edit | work | implementation | default | false | claudeAgent/claude-opus-5-5 medium, codex/gpt-6.2-sol high |
-| `review` | edit | review | review | default | true | codex/gpt-6.2-sol xhigh ultrafast, codex/gpt-6.2-sol xhigh, claudeAgent/claude-opus-5-5 high |
+| `explore` | read-only | research | research | plan | false | codex/gpt-6.2-sol low, claudeAgent/claude-sonnet-5-6 low |
+| `research` | read-only | research | research | plan | false | codex/gpt-6.2-sol medium, claudeAgent/claude-sonnet-5-6 medium |
+| `plan-review` | read-only | review | review | plan | true | codex/gpt-6.3-astra high, claudeAgent/claude-fable-5-2 high |
+| `execute` | edit | work | implementation | default | false | claudeAgent/claude-opus-5-6 medium, codex/gpt-6.2-sol high |
+| `review` | edit | review | review | default | true | codex/gpt-6.2-sol xhigh ultrafast, codex/gpt-6.2-sol xhigh, claudeAgent/claude-opus-5-6 high |
 | `oracle` | edit | review | review | default | true | codex/gpt-6.2-sol xhigh ultrafast, codex/gpt-6.2-sol xhigh, claudeAgent/claude-fable-5-2 medium |
-| `qa` | edit | test | test | default | false | codex/gpt-6.2-sol medium, claudeAgent/claude-sonnet-5-5 medium |
-| `judge` | read-only | score | review | plan | true | codex/gpt-6.2-sol medium, claudeAgent/claude-opus-5-5 medium |
-| `writing` | edit | work | implementation | default | false | claudeAgent/claude-opus-5-5 medium, codex/gpt-6.2-sol medium |
+| `qa` | edit | test | test | default | false | codex/gpt-6.2-sol medium, claudeAgent/claude-sonnet-5-6 medium |
+| `judge` | read-only | score | review | plan | true | codex/gpt-6.2-sol medium, claudeAgent/claude-opus-5-6 medium |
+| `writing` | edit | work | implementation | default | false | claudeAgent/claude-opus-5-6 medium, codex/gpt-6.2-sol medium |
 | `design` | edit | work | design | default | false | claudeAgent/claude-fable-5-2 medium, codex/gpt-6.2-sol high |
 | `ui` | edit | work | implementation | default | false | claudeAgent/claude-fable-5-2 medium, codex/gpt-6.2-sol high |
 
@@ -1252,7 +1252,7 @@ Role descriptions (shown to agents in `omt roles` and in skills):
 
 Default limits: `maxDepth` 1, `maxReviewRounds` 4.
 
-Default profile: `normal`. Default models: `{ "gpt-6.2-sol": { "fast": true }, "gpt-6.2-astra": { "fast": true } }`. Both are the Codex models of the default chains. Only the first candidates of `review` and `oracle` set `fast`, to `"ultrafast"`.
+Default profile: `normal`. Default models: `{ "gpt-6.2-sol": { "fast": true }, "gpt-6.3-astra": { "fast": true } }`. Both are the Codex models of the default chains. Only the first candidates of `review` and `oracle` set `fast`, to `"ultrafast"`.
 
 ### 6.5 Starter files
 
@@ -1443,7 +1443,7 @@ Status:
 
 ### 8.4 Fast mode
 
-For each candidate, the first defined value wins: `candidate.fast`, `roles.<role>.fast`, `models.<model id>.fast`, then `false`. Explicit `false` stops inheritance. A resolved `false` gives `fastMode: false` to a `claudeAgent` target whose model advertises a boolean `fastMode`, also when it advertises a `serviceTier`, or, without capabilities, whose model id starts with `claude-opus`. This is because T3 copies the parent thread's options into a child on the same model, so a parent in fast mode would pass it on. Other targets get no fast option, so the provider default applies. A raw option in `candidate.options` still applies.
+For each candidate, the first defined value wins: `candidate.fast`, `roles.<role>.fast`, `models.<model id>.fast`, then `false`. Explicit `false` stops inheritance. A resolved `false` gives `fastMode: false` to a `claudeAgent` target whose model advertises a boolean `fastMode`, also when it advertises a `serviceTier`, or, without capabilities, whose model is in the fast list: `claude-fable-5-2`, `claude-opus-5-5`, `claude-opus-5`, and `claude-opus-4-5` to `claude-opus-4-8`. Claude Opus 5.6 is not in the list, because T3 rejects a target with an option that its model does not advertise. This is because T3 copies the parent thread's options into a child on the same model, so a parent in fast mode would pass it on. Other targets get no fast option, so the provider default applies. A raw option in `candidate.options` still applies.
 
 With `fast: true` and known capabilities:
 
@@ -1451,7 +1451,7 @@ With `fast: true` and known capabilities:
 2. Otherwise, a boolean `fastMode` gives `fastMode: true`.
 3. Otherwise, add no fast option and the note `fast mode is not offered by <provider>/<model>`.
 
-Known capabilities with no model descriptors never infer a fast option. Without capabilities, driver `codex` gives `serviceTier: "priority"`. Driver `claudeAgent` with a model id that starts with `claude-opus` gives `fastMode: true`. Other targets get the same unsupported note and no fast option. Unverified routing uses `candidate.driver`, or `candidate.provider` when no driver is set.
+Known capabilities with no model descriptors never infer a fast option. Without capabilities, driver `codex` gives `serviceTier: "priority"`. Driver `claudeAgent` with a model in the fast list gives `fastMode: true`. Other targets get the same unsupported note and no fast option. Unverified routing uses `candidate.driver`, or `candidate.provider` when no driver is set.
 
 With `fast: "ultrafast"`, a `serviceTier` select that offers `ultrafast` gives `serviceTier: "ultrafast"`. Otherwise the `fast: true` rules apply. When they give a fast option, omt adds the note `ultrafast is not offered by <provider>/<model>; using fast mode`. When they give none, only the `fast mode is not offered` note applies. Without capabilities, driver `codex` gives `serviceTier: "ultrafast"`, and T3 checks the value when the task starts. A Codex model without the tier then fails with `invalid_request`, and the dispatch moves to the next target.
 

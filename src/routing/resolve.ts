@@ -126,9 +126,13 @@ function candidateOptions(
   return { ...options, ...candidate.options };
 }
 
+// The Claude models that have fastMode in T3's model manifest. T3 rejects a target with an option that its model does
+// not advertise, so a model that is not listed here gets no fastMode unless the capabilities show the option.
+const CLAUDE_FAST_MODELS = /^claude-(opus-(4-[5-8]|5|5-5)|fable-5-2)$/;
+
 function offersFastToggle(model: string, descriptors: OptionDescriptor[] | undefined, driver: string | undefined): boolean {
   if (descriptors !== undefined) return descriptors.some((d) => d.id === "fastMode" && d.type === "boolean");
-  return driver === "claudeAgent" && model.startsWith("claude-opus");
+  return driver === "claudeAgent" && CLAUDE_FAST_MODELS.test(model);
 }
 
 function offersTier(descriptors: OptionDescriptor[], tier: string): boolean {

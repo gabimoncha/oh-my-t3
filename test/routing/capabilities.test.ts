@@ -137,8 +137,8 @@ test("reads the compact option form of newer T3 builds", async () => {
     type: "select",
     options: [{ id: "low", isDefault: true }, { id: "medium" }, { id: "high" }, { id: "xhigh" }, { id: "max" }, { id: "ultra" }],
   });
-  const opus = caps.providers.find((p) => p.providerInstanceId === "claudeAgent")?.models[0];
-  assert.deepEqual(opus?.options[1], { id: "fastMode", type: "boolean" });
+  const fable = caps.providers.find((p) => p.providerInstanceId === "claudeAgent")?.models.find((m) => m.id === "claude-fable-5-2");
+  assert.deepEqual(fable?.options[1], { id: "fastMode", type: "boolean" });
   assert.equal(caps.providers.find((p) => p.providerInstanceId === "grok")?.canRunChildTask, false);
 });
 

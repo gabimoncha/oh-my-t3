@@ -18,7 +18,7 @@ function capsWithInstances(): Capabilities {
 }
 
 const REVIEW = DEFAULT_CONFIG.roles.review as RoleConfig;
-const CLAUDE_HIGH = { providerInstanceId: "claudeAgent", model: "claude-opus-5-5", options: { effort: "high", fastMode: false } };
+const CLAUDE_HIGH = { providerInstanceId: "claudeAgent", model: "claude-opus-5-6", options: { effort: "high" } };
 const CODEX_SOL = { providerInstanceId: "codex", model: "gpt-6.2-sol", options: { reasoningEffort: "xhigh", serviceTier: "ultrafast" } };
 const CODEX_SOL_DEFAULT_TIER = { providerInstanceId: "codex", model: "gpt-6.2-sol", options: { reasoningEffort: "xhigh" } };
 

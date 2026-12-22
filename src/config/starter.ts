@@ -23,8 +23,8 @@ export const USER_STARTER_CONFIG = `// oh-my-t3 user config. It applies to every
     // Example: run reviews on Codex first, then fall back to Claude.
     // "review": {
     //   "chain": [
-    //     { "driver": "codex", "model": "gpt-6.2-astra", "effort": "high" },
-    //     { "driver": "claudeAgent", "model": "claude-opus-5-5", "effort": "high" },
+    //     { "driver": "codex", "model": "gpt-6.3-astra", "effort": "high" },
+    //     { "driver": "claudeAgent", "model": "claude-opus-5-6", "effort": "high" },
     //   ],
     // },
   },
@@ -58,7 +58,7 @@ export const PROJECT_STARTER_CONFIG = `// oh-my-t3 project config. It overrides 
     // Example: use a stronger model for implementation work in this project.
     // "execute": {
     //   "chain": [
-    //     { "driver": "claudeAgent", "model": "claude-opus-5-5", "effort": "high" },
+    //     { "driver": "claudeAgent", "model": "claude-opus-5-6", "effort": "high" },
     //   ],
     // },
   },

@@ -31,6 +31,31 @@
           ]
         },
         {
+          "id": "gpt-6.3-astra",
+          "options": [
+            {
+              "id": "reasoningEffort",
+              "values": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max",
+                "ultra"
+              ],
+              "default": "medium"
+            },
+            {
+              "id": "serviceTier",
+              "values": [
+                "default",
+                "priority"
+              ],
+              "default": "priority"
+            }
+          ]
+        },
+        {
           "id": "gpt-6.2-astra",
           "options": [
             {
@@ -116,6 +141,25 @@
       "displayName": "Claude",
       "models": [
         {
+          "id": "claude-opus-5-6",
+          "label": "Claude Opus 5.6",
+          "options": [
+            {
+              "id": "effort",
+              "values": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max",
+                "ultracode",
+                "ultrathink"
+              ],
+              "default": "medium"
+            }
+          ]
+        },
+        {
           "id": "claude-opus-5-5",
           "label": "Claude Opus 5.5",
           "options": [
@@ -157,6 +201,31 @@
                 "ultrathink"
               ],
               "default": "medium"
+            },
+            {
+              "id": "fastMode",
+              "values": [
+                false,
+                true
+              ]
+            }
+          ]
+        },
+        {
+          "id": "claude-sonnet-5-6",
+          "label": "Claude Sonnet 5.6",
+          "options": [
+            {
+              "id": "effort",
+              "values": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max",
+                "ultrathink"
+              ],
+              "default": "high"
             }
           ]
         },

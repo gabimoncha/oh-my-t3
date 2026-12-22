@@ -51,7 +51,7 @@ test("formatRolesTable widens columns and prints the unverified footer", () => {
   assert.ok(output.endsWith("\nunverified: pass --capabilities <file> to check the chains against T3\n"));
   assert.equal(lines.length, 1 + Object.keys(DEFAULT_CONFIG.roles).length + 3);
   const planReview = lines.find((line) => line.startsWith("plan-review"));
-  assert.match(planReview ?? "", /^plan-review\s+unverified\s+codex\/gpt-6.2-astra reasoningEffort=high serviceTier=priority\s+read-only\s+plan\s+yes$/);
+  assert.match(planReview ?? "", /^plan-review\s+unverified\s+codex\/gpt-6.3-astra reasoningEffort=high serviceTier=priority\s+read-only\s+plan\s+yes$/);
   const long: OmtConfig = {
     ...DEFAULT_CONFIG,
     roles: {

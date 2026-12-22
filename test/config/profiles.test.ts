@@ -49,7 +49,7 @@ test("the presets store a full normal workflow with the PR extras off and sparse
     build: { review: "first-round", failureProofs: "off", oracle: "off" },
     review: { reviewers: 1, oracle: "off" },
   });
-  assert.deepEqual(DEFAULT_CONFIG.models, { "gpt-6.2-sol": { fast: true }, "gpt-6.2-astra": { fast: true } });
+  assert.deepEqual(DEFAULT_CONFIG.models, { "gpt-6.2-sol": { fast: true }, "gpt-6.3-astra": { fast: true } });
   for (const [name, role] of Object.entries(DEFAULT_CONFIG.roles)) {
     assert.equal(role.fast, undefined);
     const ultrafast = name === "review" || name === "oracle" ? [0] : [];
@@ -262,7 +262,7 @@ test("models, roles, and candidates accept boolean fast values at the root and i
   } } });
   assert.equal(custom.config.roles.custom?.fast, false);
   const inherited = merge({ models: { "gpt-6.2-sol": {}, other: { fast: false } } });
-  assert.deepEqual(inherited.config.models, { "gpt-6.2-sol": { fast: true }, "gpt-6.2-astra": { fast: true }, other: { fast: false } });
+  assert.deepEqual(inherited.config.models, { "gpt-6.2-sol": { fast: true }, "gpt-6.3-astra": { fast: true }, other: { fast: false } });
 });
 
 test("invalid fast values and model fields have exact nested issue paths", () => {
