@@ -198,17 +198,15 @@ export function hitUsageLimit(reason: string): boolean {
   return reason.startsWith("the agent's turn was cut short:") && !reason.endsWith("; its turn could not be stopped") && USAGE_LIMIT.test(reason);
 }
 
-// The index of the target to try after targets[index] failed, or undefined to stop. `limited` holds the
-// provider instances that hit a usage limit. The models of an instance share its account, so another provider
-// goes first. With no other provider left, the same model at another speed can still have its own limit.
-export function nextTarget(reason: string, started: boolean, targets: readonly Model[], index: number, limited: ReadonlySet<string>): number | undefined {
-  const model = targets[index];
-  if (model === undefined) return undefined;
-  if (!started || hitUsageLimit(reason)) {
-    const next = targets.findIndex((target, at) => at > index && !limited.has(target.instanceId));
-    if (next !== -1) return next;
+// The targets still to try after `model` failed; none ends the walk. The models of a provider instance share its
+// account, so a usage limit drops them. Only the same model at another speed can have its own limit, so it stays,
+// after the other providers.
+export function targetsLeft<T extends Model>(reason: string, started: boolean, model: Model, rest: readonly T[]): readonly T[] {
+  if (!started) return rest;
+  if (hitUsageLimit(reason)) {
+    return [...rest.filter((target) => target.instanceId !== model.instanceId), ...rest.filter((target) => canRetryAtAnotherSpeed(reason, model, target))];
   }
-  return started && canRetryAtAnotherSpeed(reason, model, targets[index + 1]) ? index + 1 : undefined;
+  return canRetryAtAnotherSpeed(reason, model, rest[0]) ? rest : [];
 }
 
 const SETTLE_TIMEOUT_MS = 30_000;
@@ -249,10 +247,9 @@ const runRouted = <A, I>(
 ) =>
   Effect.gen(function* () {
     let reason = "no target";
-    const limited = new Set<string>();
-    for (let index: number | undefined = 0; index !== undefined; ) {
-      const model: Model | undefined = routed.targets[index];
-      if (model === undefined) break;
+    let left: readonly (Model & { index: number })[] = routed.targets.map((target, index) => ({ ...target, index }));
+    for (let target = left[0]; target !== undefined; target = left[0]) {
+      const { index, ...model } = target;
       const mode = options.interactionMode ?? modeOf(routed.interactionMode);
       const attempt = yield* agent.try(index === 0 ? name : `${name}, fallback model ${index}`, {
         project: options.project,
@@ -267,12 +264,11 @@ const runRouted = <A, I>(
       if (attempt.outcome === "done") return { ...attempt, model };
       reason = attempt.reason;
       if (attempt.thread !== undefined && hitUsageLimit(reason)) {
-        limited.add(model.instanceId);
         // T3 can resume a limited thread by itself after the reset, next to the agent that replaced it. It
         // does not resume a settled thread.
         yield* settle(`Close the agent that hit a usage limit: ${name}, model ${index}`, [attempt.thread.threadId], options.project);
       }
-      index = nextTarget(reason, attempt.thread !== undefined, routed.targets, index, limited);
+      left = targetsLeft(reason, attempt.thread !== undefined, model, left.slice(1));
     }
     return { outcome: "failed" as const, reason };
   });

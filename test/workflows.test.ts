@@ -16,7 +16,7 @@ const SHIPPED: Record<string, string> = {
   "omt-ulw@4 omt-code-review@4 omt-climb@3": "d3f676faf54f325fc18645a4d0d826114531cdb707505915bbb0b9860fd2f9bd",
   "omt-ulw@5 omt-code-review@5 omt-climb@4": "f387f2e2575cea8b4d0ab6180f5f5999418396b08416b021005aa295938cc5b5",
   "omt-ulw@6 omt-code-review@6 omt-reproduce@2 omt-fix@4 omt-triage@5 omt-pr-review@5 omt-climb@4": "1a7f9672479841552c5efd2a2ea9d0cad5e588d16868241a3599ef576a295a3f",
-  "omt-ulw@7 omt-code-review@7 omt-reproduce@3 omt-fix@5 omt-triage@6 omt-pr-review@5 omt-climb@5": "6a55aa0b923a3d0a686aa256327118c1ff6036d0c44d37129e417b35f8e2dee2",
+  "omt-ulw@7 omt-code-review@7 omt-reproduce@3 omt-fix@5 omt-triage@6 omt-pr-review@5 omt-climb@5": "12417e2b0f2b0f58ba37143db80c57b8a684bcf1caa71f43010ec7d706460355",
 };
 
 test("workflows/omt.ts raises a workflow version whenever its text changes", () => {
@@ -222,24 +222,24 @@ test("hitUsageLimit reads the wordings of each provider, and only for a turn tha
   assert.equal(rules.hitUsageLimit("the agent's turn was stopped: interrupted at the rate limit"), false);
 });
 
-test("nextTarget moves to another provider after a usage limit, and keeps the other rules", () => {
+test("targetsLeft puts other providers first after a usage limit, and keeps the other rules", () => {
   const target = (instanceId: string, model: string, tier = "priority") => ({ instanceId, model, options: [{ id: "serviceTier", value: tier }] });
   const ultrafast = target("codex", "sol", "ultrafast");
   const priority = target("codex", "sol");
+  const astra = target("codex", "astra");
   const opus = target("claudeAgent", "opus");
-  const chain = [ultrafast, priority, opus, target("codex", "astra")];
   const limit = cutShort("You've hit your usage limit.");
-  const none = new Set<string>();
-  const codex = new Set(["codex"]);
-  assert.equal(rules.nextTarget(limit, true, chain, 0, codex), 2, "skips the same account's other speed");
-  assert.equal(rules.nextTarget(limit, true, chain, 2, new Set(["codex", "claudeAgent"])), undefined, "stops when every account is limited");
-  assert.equal(rules.nextTarget("the agent could not be started: x", false, chain, 2, codex), undefined, "never returns to a limited account");
-  assert.equal(rules.nextTarget(limit, true, [ultrafast, priority], 0, codex), 1, "with one provider, still tries the other speed");
-  assert.equal(rules.nextTarget(limit, true, [priority, target("codex", "astra")], 0, codex), undefined);
-  assert.equal(rules.nextTarget("the agent could not be started: x", false, chain, 0, none), 1);
-  assert.equal(rules.nextTarget(cutShort("ultrafast is unavailable"), true, chain, 0, none), 1);
-  assert.equal(rules.nextTarget(cutShort("Provider request failed with HTTP 500"), true, chain, 1, none), undefined);
-  assert.equal(rules.nextTarget("the agent's turn was stopped: interrupted", true, chain, 0, none), undefined);
+  const refused = "the agent could not be started: x";
+  const left = rules.targetsLeft(limit, true, ultrafast, [priority, opus, astra]);
+  assert.deepEqual(left, [opus, priority], "another provider first, then the other speed, and no other model of the account");
+  assert.deepEqual(rules.targetsLeft(refused, false, opus, left.slice(1)), [priority], "the other speed is still tried when the other provider cannot start");
+  assert.deepEqual(rules.targetsLeft(limit, true, opus, left.slice(1)), [priority]);
+  assert.deepEqual(rules.targetsLeft(limit, true, priority, []), []);
+  assert.deepEqual(rules.targetsLeft(limit, true, priority, [astra]), []);
+  assert.deepEqual(rules.targetsLeft(refused, false, ultrafast, [priority, opus]), [priority, opus]);
+  assert.deepEqual(rules.targetsLeft(cutShort("ultrafast is unavailable"), true, ultrafast, [priority, opus]), [priority, opus]);
+  assert.deepEqual(rules.targetsLeft(cutShort("Provider request failed with HTTP 500"), true, priority, [opus]), []);
+  assert.deepEqual(rules.targetsLeft("the agent's turn was stopped: interrupted", true, ultrafast, [priority]), []);
 });
 
 test("settleThreads settles each thread once, and reports a failure without throwing", async () => {
