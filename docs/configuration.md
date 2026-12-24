@@ -30,24 +30,24 @@ A role, such as `execute` or `review`, maps to an ordered chain of provider, mod
 
 | Role | Use | Used by | First choice | Fallback |
 | --- | --- | --- | --- | --- |
-| `explore` | Answer one narrow question about this repository | `omt-plan`, `omt-ulw` | GPT-6.2-Sol, low | Claude Sonnet 5.5, low |
-| `research` | Answer a question from docs, the web, and code | `omt-ulw` | GPT-6.2-Sol, medium | Claude Sonnet 5.5, medium |
-| `plan-review` | Check a plan for gaps | `omt-plan` | GPT-6.2-Astra, high | Claude Fable 5.2, high |
-| `execute` | Implement one planned unit that the main thread hands off as an independent track | `omt-ulw` | Claude Opus 5.5, medium | GPT-6.2-Sol, high |
-| `reproduce` | Prove a reported bug with one failing test or script, and name the likely cause | `omt-reproduce` | Claude Opus 5.5, medium | GPT-6.2-Sol, high |
-| `review` | Review a diff against its brief, fix local findings, and report the rest | `omt-ulw`, `omt-code-review` | GPT-6.2-Sol, xhigh, ultrafast | GPT-6.2-Sol, xhigh, then Claude Opus 5.5, high |
+| `explore` | Answer one narrow question about this repository | `omt-plan`, `omt-ulw` | GPT-6.2-Sol, low | Claude Sonnet 5.6, low |
+| `research` | Answer a question from docs, the web, and code | `omt-ulw` | GPT-6.2-Sol, medium | Claude Sonnet 5.6, medium |
+| `plan-review` | Check a plan for gaps | `omt-plan` | GPT-6.3-Astra, high | Claude Fable 5.2, high |
+| `execute` | Implement one planned unit that the main thread hands off as an independent track | `omt-ulw` | Claude Opus 5.6, medium | GPT-6.2-Sol, high |
+| `reproduce` | Prove a reported bug with one failing test or script, and name the likely cause | `omt-reproduce` | Claude Opus 5.6, medium | GPT-6.2-Sol, high |
+| `review` | Review a diff against its brief, fix local findings, and report the rest | `omt-ulw`, `omt-code-review` | GPT-6.2-Sol, xhigh, ultrafast | GPT-6.2-Sol, xhigh, then Claude Opus 5.6, high |
 | `oracle` | Attack the finished change before it counts as done, fix local findings, and report the rest | `omt-ulw`, `omt-code-review` | GPT-6.2-Sol, xhigh, ultrafast | GPT-6.2-Sol, xhigh, then Claude Fable 5.2, medium |
-| `qa` | Run the check commands and device flows, and return each exit code with its log and screenshots. Edits nothing. | `omt-ulw`, `omt-code-review` | GPT-6.2-Sol, medium | Claude Sonnet 5.5, medium |
-| `judge` | Score blind-labeled screenshots or outputs from 0 to 10 in each category. Edits nothing. | `omt-climb` | GPT-6.2-Sol, medium | Claude Opus 5.5, medium |
-| `writing` | Write or edit documentation in one docs unit that the main thread hands off as an independent track | `omt-ulw` | Claude Opus 5.5, medium | GPT-6.2-Sol, medium |
+| `qa` | Run the check commands and device flows, and return each exit code with its log and screenshots. Edits nothing. | `omt-ulw`, `omt-code-review` | GPT-6.2-Sol, medium | Claude Sonnet 5.6, medium |
+| `judge` | Score blind-labeled screenshots or outputs from 0 to 10 in each category. Edits nothing. | `omt-climb` | GPT-6.2-Sol, medium | Claude Opus 5.6, medium |
+| `writing` | Write or edit documentation in one docs unit that the main thread hands off as an independent track | `omt-ulw` | Claude Opus 5.6, medium | GPT-6.2-Sol, medium |
 | `design` | Design screens and flows, and write a design spec | `omt-design` | Claude Fable 5.2, medium | GPT-6.2-Sol, high |
 | `ui` | Implement one UI unit from a design spec or task requirements | `omt-ulw` | Claude Fable 5.2, medium | GPT-6.2-Sol, high |
 
-The table shows the current defaults. The fallback runs when T3 refuses the first choice. You review the designs. `review` and `oracle` start on GPT-6.2-Sol with the ultrafast service tier, because it gives the fastest reviews. GPT-6.2-Astra is a default only in `plan-review`.
+The table shows the current defaults. The fallback runs when T3 refuses the first choice. You review the designs. `review` and `oracle` start on GPT-6.2-Sol with the ultrafast service tier, because it gives the fastest reviews. GPT-6.3-Astra is a default only in `plan-review`.
 
 The `plan` role was removed, because the main thread writes every plan itself. The `grill` role was removed, because `omt-plan` now runs the stress test of a goal in the main thread. The `guardrail` role was removed with the `review.guardrails` extra, because it only wrote proposals that nothing applied. A config file that still sets `roles.plan`, `roles.grill`, or `roles.guardrail` loads with the warning `roles.<name> is no longer used; remove it`.
 
-`plan-review`, `review`, and `oracle` are cross-family roles. The reviewer comes from the model family that did not do the work. GPT reviews Claude work: GPT-6.2-Astra in `plan-review`, and GPT-6.2-Sol in `review` and `oracle`. Claude reviews GPT work: Claude Fable 5.2 in `plan-review` and `oracle`, and Claude Opus 5.5 in `review`. The skills pass the worker to `omt brief --against`, and the CLI puts the candidates of the other family first. When the other family is not available, the same family reviews. A build oracle uses the family that did not do most of the implementation. A review oracle uses the family that did not do most of the reviews.
+`plan-review`, `review`, and `oracle` are cross-family roles. The reviewer comes from the model family that did not do the work. GPT reviews Claude work: GPT-6.3-Astra in `plan-review`, and GPT-6.2-Sol in `review` and `oracle`. Claude reviews GPT work: Claude Fable 5.2 in `plan-review` and `oracle`, and Claude Opus 5.6 in `review`. The skills pass the worker to `omt brief --against`, and the CLI puts the candidates of the other family first. When the other family is not available, the same family reviews. A build oracle uses the family that did not do most of the implementation. A review oracle uses the family that did not do most of the reviews.
 
 Claude models run on the `claudeAgent` driver, and GPT models run on the `codex` driver. Each default candidate also names the T3 built-in provider instance of its driver. T3 checks a named instance again before it refuses it. A target with only a driver can fail because of an old provider snapshot.
 
@@ -59,7 +59,7 @@ Run `omt roles` to see how each role resolves with your config.
 
 ## Change a role
 
-This example turns off cross-family review. After the change, `review` always starts on GPT-6.2-Sol and falls back to Claude Opus 5.5, also when GPT made the change.
+This example turns off cross-family review. After the change, `review` always starts on GPT-6.2-Sol and falls back to Claude Opus 5.6, also when GPT made the change.
 
 ```jsonc
 {
@@ -93,8 +93,8 @@ A chain holds 1 to 10 candidates. A candidate has these fields:
   "roles": {
     "review": {
       "chain": [
-        { "driver": "codex", "model": "gpt-6.2-astra", "effort": "high", "options": { "serviceTier": "priority" } },
-        { "driver": "claudeAgent", "model": "claude-opus-5-5", "effort": "high" }
+        { "driver": "codex", "model": "gpt-6.3-astra", "effort": "high", "options": { "serviceTier": "priority" } },
+        { "driver": "claudeAgent", "model": "claude-opus-5-6", "effort": "high" }
       ]
     }
   }
@@ -117,7 +117,7 @@ Add the role under `roles` in either config file. A new role needs `description`
 | `crossFamily` | `true` puts the candidates of the other family first when the skill names the worker. | `false`. |
 | `fast` | `true`, `false`, or `"ultrafast"`. | Not set. |
 
-This role runs a security review on GPT-6.2-Astra in plan mode:
+This role runs a security review on GPT-6.3-Astra in plan mode:
 
 ```jsonc
 {
@@ -127,7 +127,7 @@ This role runs a security review on GPT-6.2-Astra in plan mode:
       "access": "read-only",
       "result": "review",
       "t3Role": "review",
-      "chain": [{ "driver": "codex", "model": "gpt-6.2-astra", "effort": "high" }]
+      "chain": [{ "driver": "codex", "model": "gpt-6.3-astra", "effort": "high" }]
     }
   }
 }
@@ -192,7 +192,7 @@ This profile builds like `prototype`, with failure proofs, fast `execute` and `u
 }
 ```
 
-The role `fast` wins over the model `fast`. So in `execute`, the GPT-6.2-Sol fallback still gets `serviceTier: "priority"`. In `qa` and `research`, which do not set `fast`, GPT-6.2-Sol runs without fast mode. The first candidates of `review` and `oracle` set `"fast": "ultrafast"` themselves, and a candidate `fast` wins over both, so they keep the ultrafast tier. To run them without it, give `review` and `oracle` their own `chain` in `roles`. `omt route execute --profile hackathon` prints the targets.
+The role `fast` wins over the model `fast`. So in `execute`, the GPT-6.2-Sol fallback still gets `serviceTier: "priority"`. The first choice there, Claude Opus 5.6, has no fast mode, so omt keeps it at normal speed and reports a note. In `qa` and `research`, which do not set `fast`, GPT-6.2-Sol runs without fast mode. The first candidates of `review` and `oracle` set `"fast": "ultrafast"` themselves, and a candidate `fast` wins over both, so they keep the ultrafast tier. To run them without it, give `review` and `oracle` their own `chain` in `roles`. `omt route execute --profile hackathon` prints the targets.
 
 ### Turn on the PR extras
 
@@ -260,7 +260,7 @@ A run has no task budget and no parallel limit: T3 tracks the child tasks. `limi
 }
 ```
 
-The first value that is set wins: the candidate `fast`, the role `fast`, the model `fast`, and then `false`. GPT-6.2-Sol and GPT-6.2-Astra have fast mode on by default. For a model that supports it, `true` becomes `serviceTier: "priority"` or `fastMode: true`. A model without fast mode keeps its target, and omt reports a note. A value in `candidate.options` wins over this mapping. `false` gives `fastMode: false` to a Claude model with fast mode, so a child does not take fast mode from a parent thread on the same model. For other models, `false` adds no fast option.
+The first value that is set wins: the candidate `fast`, the role `fast`, the model `fast`, and then `false`. GPT-6.2-Sol and GPT-6.3-Astra have fast mode on by default. For a model that supports it, `true` becomes `serviceTier: "priority"` or `fastMode: true`. A model without fast mode, such as Claude Opus 5.6, keeps its target, and omt reports a note. Of the default Claude models, only Claude Fable 5.2 has fast mode. A value in `candidate.options` wins over this mapping. `false` gives `fastMode: false` to a Claude model with fast mode, so a child does not take fast mode from a parent thread on the same model. For other models, `false` adds no fast option.
 
 `"ultrafast"` asks for the Codex ultrafast service tier, `serviceTier: "ultrafast"`, instead of `priority`. Today only GPT-6.2-Sol offers it. With `--capabilities`, a model without the tier gets fast mode and a note. Without it, T3 rejects the tier on such a Codex model, and the dispatch moves to the next target, so set `"ultrafast"` only on models that offer it:
 

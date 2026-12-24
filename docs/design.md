@@ -29,7 +29,7 @@ T3 does not give us roles, model routing, briefs, review loops, or done criteria
 
 Skills and plans name a role such as `execute`, `review`, or `qa`. One config maps each role to an ordered chain of candidates. A candidate is a provider, a model, and an effort level. The first candidate that T3 can run wins.
 
-This comes from omp model roles and OmO categories. It matters more in T3 than in either source, because T3 can reach several providers at once. A role chain such as "Opus 5.5 at low effort, then GPT-6.2-Sol at high effort" survives a missing subscription or a disabled provider.
+This comes from omp model roles and OmO categories. It matters more in T3 than in either source, because T3 can reach several providers at once. A role chain such as "Opus 5.6 at low effort, then GPT-6.2-Sol at high effort" survives a missing subscription or a disabled provider.
 
 T3 validates `target.options` strictly. An unknown option id or a value outside the list fails the whole call. Each driver also names effort differently: Claude uses `effort`, Codex uses `reasoningEffort`, Pi uses `thinking`. So the CLI maps one effort ladder (`off` to `max`) onto the option that each model advertises, and picks the nearest supported value.
 

@@ -72,6 +72,62 @@
           ]
         },
         {
+          "id": "gpt-6.3-astra",
+          "label": "GPT-6.3-Astra",
+          "options": [
+            {
+              "id": "reasoningEffort",
+              "label": "Reasoning",
+              "type": "select",
+              "options": [
+                {
+                  "id": "low",
+                  "label": "low",
+                  "isDefault": true
+                },
+                {
+                  "id": "medium",
+                  "label": "medium"
+                },
+                {
+                  "id": "high",
+                  "label": "high"
+                },
+                {
+                  "id": "xhigh",
+                  "label": "xhigh"
+                },
+                {
+                  "id": "max",
+                  "label": "max"
+                },
+                {
+                  "id": "ultra",
+                  "label": "ultra"
+                }
+              ],
+              "currentValue": "low"
+            },
+            {
+              "id": "serviceTier",
+              "label": "Service Tier",
+              "type": "select",
+              "options": [
+                {
+                  "id": "default",
+                  "label": "default",
+                  "isDefault": true
+                },
+                {
+                  "id": "priority",
+                  "label": "priority"
+                }
+              ],
+              "currentValue": "default"
+            }
+          ]
+        },
+        {
           "id": "gpt-6.2-astra",
           "label": "GPT-6.2-Astra",
           "options": [
@@ -169,6 +225,62 @@
       "displayName": "Claude",
       "models": [
         {
+          "id": "claude-opus-5-6",
+          "label": "Claude Opus 5.6",
+          "options": [
+            {
+              "id": "effort",
+              "label": "Reasoning",
+              "type": "select",
+              "options": [
+                {
+                  "id": "low",
+                  "label": "low"
+                },
+                {
+                  "id": "medium",
+                  "label": "medium"
+                },
+                {
+                  "id": "high",
+                  "label": "high",
+                  "isDefault": true
+                },
+                {
+                  "id": "xhigh",
+                  "label": "xhigh"
+                },
+                {
+                  "id": "max",
+                  "label": "max"
+                },
+                {
+                  "id": "ultrathink",
+                  "label": "ultrathink"
+                }
+              ],
+              "currentValue": "high"
+            },
+            {
+              "id": "contextWindow",
+              "label": "Context Window",
+              "type": "select",
+              "options": [
+                {
+                  "id": "200k",
+                  "label": "200k",
+                  "isDefault": true
+                },
+                {
+                  "id": "1m",
+                  "label": "1m"
+                }
+              ],
+              "currentValue": "200k"
+            }
+          ]
+        },
+        {
           "id": "claude-opus-5-5",
           "label": "Claude Opus 5.5",
           "options": [
@@ -232,6 +344,67 @@
         {
           "id": "claude-fable-5-2",
           "label": "Claude Fable 5.2",
+          "options": [
+            {
+              "id": "effort",
+              "label": "Reasoning",
+              "type": "select",
+              "options": [
+                {
+                  "id": "low",
+                  "label": "low"
+                },
+                {
+                  "id": "medium",
+                  "label": "medium"
+                },
+                {
+                  "id": "high",
+                  "label": "high",
+                  "isDefault": true
+                },
+                {
+                  "id": "xhigh",
+                  "label": "xhigh"
+                },
+                {
+                  "id": "max",
+                  "label": "max"
+                },
+                {
+                  "id": "ultrathink",
+                  "label": "ultrathink"
+                }
+              ],
+              "currentValue": "high"
+            },
+            {
+              "id": "contextWindow",
+              "label": "Context Window",
+              "type": "select",
+              "options": [
+                {
+                  "id": "200k",
+                  "label": "200k",
+                  "isDefault": true
+                },
+                {
+                  "id": "1m",
+                  "label": "1m"
+                }
+              ],
+              "currentValue": "200k"
+            },
+            {
+              "id": "fastMode",
+              "label": "Fast Mode",
+              "type": "boolean"
+            }
+          ]
+        },
+        {
+          "id": "claude-sonnet-5-6",
+          "label": "Claude Sonnet 5.6",
           "options": [
             {
               "id": "effort",

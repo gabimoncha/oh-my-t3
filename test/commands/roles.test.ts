@@ -11,7 +11,7 @@ test("roles --capabilities verifies the chains, from a file or stdin", async () 
   const project = makeProject();
   const fromFile = await project.run(["roles", "--capabilities", CAPS_FILE]);
   assert.equal(fromFile.code, 0);
-  assert.match(fromFile.ctx.out(), /^execute\s+resolved\s+claudeAgent\/claude-opus-5-5 effort=medium fastMode=false\s+edit\s+default\s+no$/m);
+  assert.match(fromFile.ctx.out(), /^execute\s+resolved\s+claudeAgent\/claude-opus-5-6 effort=medium\s+edit\s+default\s+no$/m);
   assert.ok(fromFile.ctx.out().endsWith("\nverified against orchestrator_capabilities\n"));
   const fromStdin = await project.run(["roles", "--capabilities", "-"], { stdin: readFileSync(CAPS_FILE, "utf8") });
   assert.equal(fromStdin.ctx.out(), fromFile.ctx.out());
@@ -63,7 +63,7 @@ test("roles --html shows ultrafast, fast, and off per target, and counts hidden 
     { "driver": "claudeAgent", "model": "claude-sonnet-5-5" }
   ] } } }\n`);
   const file = join(project.root, "out", "roles.html");
-  const { code, ctx } = await project.run(["roles", "--role", "qa", "--role", "execute", "--html", file, "--capabilities", LIVE_CAPS_FILE]);
+  const { code, ctx } = await project.run(["roles", "--role", "qa", "--role", "design", "--html", file, "--capabilities", LIVE_CAPS_FILE]);
   assert.equal(code, 0, ctx.err());
   assert.equal(ctx.out(), `${file}\n`);
   const html = readFileSync(file, "utf8");
@@ -71,8 +71,8 @@ test("roles --html shows ultrafast, fast, and off per target, and counts hidden 
   const qa = html.split("\n").find((line) => line.includes('class="role">qa<')) ?? "";
   assert.match(qa, /gpt-6\.2-sol<\/td><td>medium<\/td><td><span class="chip ultrafast">ultrafast<\/span>.*gpt-6\.2-astra <span class="dim">\+1<\/span><\/td><td>default<\/td><td><span class="chip fast">fast/);
   assert.match(html, /profile normal · verified against T3/);
-  const execute = html.split("\n").find((line) => line.includes('class="role">execute<')) ?? "";
-  assert.match(execute, /claude-opus-5-5<\/td><td>medium<\/td><td><span class="chip off">off/);
+  const design = html.split("\n").find((line) => line.includes('class="role">design<')) ?? "";
+  assert.match(design, /claude-fable-5-2<\/td><td>medium<\/td><td><span class="chip off">off/);
 
   const both = await project.run(["roles", "--json", "--html", file]);
   assert.equal(both.code, 2);

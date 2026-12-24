@@ -60,7 +60,7 @@ test("profiles apply root first after the config, with roles, limits, workflow, 
   assert.equal(result.workflow.build.qa, "planned");
   assert.equal(result.workflow.plan.review, "one");
   assert.deepEqual(result.workflow.plan.testLayers, ["unit"]);
-  assert.deepEqual(result.models, { "gpt-6.2-sol": { fast: true }, "gpt-6.2-astra": { fast: true }, custom: { fast: false } });
+  assert.deepEqual(result.models, { "gpt-6.2-sol": { fast: true }, "gpt-6.3-astra": { fast: true }, custom: { fast: false } });
   assert.deepEqual(result.issues, []);
   assert.deepEqual(config, before);
   result.workflow.plan.testLayers.push("e2e");

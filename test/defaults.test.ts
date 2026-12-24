@@ -19,16 +19,16 @@ test("a retired date pin loads with a warning and uses the current defaults", as
 });
 
 const EXPECTED: Record<string, [access: string, result: string, t3Role: string, mode: string, crossFamily: boolean, chain: string[]]> = {
-  explore: ["read-only", "research", "research", "plan", false, ["codex/gpt-6.2-sol/low", "claudeAgent/claude-sonnet-5-5/low"]],
-  research: ["read-only", "research", "research", "plan", false, ["codex/gpt-6.2-sol/medium", "claudeAgent/claude-sonnet-5-5/medium"]],
-  "plan-review": ["read-only", "review", "review", "plan", true, ["codex/gpt-6.2-astra/high", "claudeAgent/claude-fable-5-2/high"]],
-  execute: ["edit", "work", "implementation", "default", false, ["claudeAgent/claude-opus-5-5/medium", "codex/gpt-6.2-sol/high"]],
-  reproduce: ["edit", "work", "test", "default", false, ["claudeAgent/claude-opus-5-5/medium", "codex/gpt-6.2-sol/high"]],
-  review: ["edit", "review", "review", "default", true, ["codex/gpt-6.2-sol/xhigh/ultrafast", "codex/gpt-6.2-sol/xhigh", "claudeAgent/claude-opus-5-5/high"]],
+  explore: ["read-only", "research", "research", "plan", false, ["codex/gpt-6.2-sol/low", "claudeAgent/claude-sonnet-5-6/low"]],
+  research: ["read-only", "research", "research", "plan", false, ["codex/gpt-6.2-sol/medium", "claudeAgent/claude-sonnet-5-6/medium"]],
+  "plan-review": ["read-only", "review", "review", "plan", true, ["codex/gpt-6.3-astra/high", "claudeAgent/claude-fable-5-2/high"]],
+  execute: ["edit", "work", "implementation", "default", false, ["claudeAgent/claude-opus-5-6/medium", "codex/gpt-6.2-sol/high"]],
+  reproduce: ["edit", "work", "test", "default", false, ["claudeAgent/claude-opus-5-6/medium", "codex/gpt-6.2-sol/high"]],
+  review: ["edit", "review", "review", "default", true, ["codex/gpt-6.2-sol/xhigh/ultrafast", "codex/gpt-6.2-sol/xhigh", "claudeAgent/claude-opus-5-6/high"]],
   oracle: ["edit", "review", "review", "default", true, ["codex/gpt-6.2-sol/xhigh/ultrafast", "codex/gpt-6.2-sol/xhigh", "claudeAgent/claude-fable-5-2/medium"]],
-  qa: ["edit", "test", "test", "default", false, ["codex/gpt-6.2-sol/medium", "claudeAgent/claude-sonnet-5-5/medium"]],
-  judge: ["read-only", "score", "review", "plan", true, ["codex/gpt-6.2-sol/medium", "claudeAgent/claude-opus-5-5/medium"]],
-  writing: ["edit", "work", "implementation", "default", false, ["claudeAgent/claude-opus-5-5/medium", "codex/gpt-6.2-sol/medium"]],
+  qa: ["edit", "test", "test", "default", false, ["codex/gpt-6.2-sol/medium", "claudeAgent/claude-sonnet-5-6/medium"]],
+  judge: ["read-only", "score", "review", "plan", true, ["codex/gpt-6.2-sol/medium", "claudeAgent/claude-opus-5-6/medium"]],
+  writing: ["edit", "work", "implementation", "default", false, ["claudeAgent/claude-opus-5-6/medium", "codex/gpt-6.2-sol/medium"]],
   design: ["edit", "work", "design", "default", false, ["claudeAgent/claude-fable-5-2/medium", "codex/gpt-6.2-sol/high"]],
   ui: ["edit", "work", "implementation", "default", false, ["claudeAgent/claude-fable-5-2/medium", "codex/gpt-6.2-sol/high"]],
 };

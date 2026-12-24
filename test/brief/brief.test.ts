@@ -328,11 +328,11 @@ test("brief child commands keep profile maxDepth and qa routing", async () => {
   assert.equal(deeper.code, 2);
 });
 
-test("fast role settings map Opus and print unsupported model notes through each CLI command", async () => {
+test("fast role settings map Fable and print unsupported model notes through each CLI command", async () => {
   const project = makeProject();
-  project.projectConfig(JSON.stringify({ version: 1, roles: { execute: { fast: true }, explore: { fast: true, chain: [{ driver: "codex", model: "gpt-6-luna", effort: "low" }, { driver: "claudeAgent", model: "claude-sonnet-5-5", effort: "low" }] }, qa: { chain: [{ driver: "claudeAgent", model: "claude-haiku-5-5", effort: "medium" }, { driver: "claudeAgent", model: "claude-sonnet-5-5", effort: "low" }] } } }));
-  const opus = await project.runOk(["brief", "execute", "--task", "x", "--json", "--capabilities", LIVE_CAPS_FILE]);
-  assert.equal((JSON.parse(opus.ctx.out()) as BriefJsonOutput).delegateTask.target.options?.fastMode, true);
+  project.projectConfig(JSON.stringify({ version: 1, roles: { ui: { fast: true }, explore: { fast: true, chain: [{ driver: "codex", model: "gpt-6-luna", effort: "low" }, { driver: "claudeAgent", model: "claude-sonnet-5-5", effort: "low" }] }, qa: { chain: [{ driver: "claudeAgent", model: "claude-haiku-5-5", effort: "medium" }, { driver: "claudeAgent", model: "claude-sonnet-5-5", effort: "low" }] } } }));
+  const fable = await project.runOk(["brief", "ui", "--task", "x", "--json", "--capabilities", LIVE_CAPS_FILE]);
+  assert.equal((JSON.parse(fable.ctx.out()) as BriefJsonOutput).delegateTask.target.options?.fastMode, true);
   const sonnetNote = "fast mode is not offered by claudeAgent/claude-sonnet-5-5";
   for (const capabilities of [[], ["--capabilities", LIVE_CAPS_FILE]]) {
     const brief = await project.runOk(["brief", "explore", "--task", "x", "--json", ...capabilities]);

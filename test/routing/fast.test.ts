@@ -13,7 +13,7 @@ test("fast mode uses the live model descriptors and reports models without a fas
       const options = resolution.delegateTask?.target.options;
       if (provider.driverKind === "codex") {
         assert.deepEqual(options, { serviceTier: "priority" }, model.id);
-      } else if (model.id === "claude-opus-5-5") {
+      } else if (["claude-opus-5-5", "claude-fable-5-2"].includes(model.id)) {
         assert.deepEqual(options, { fastMode: true });
       } else {
         assert.equal(options, undefined, model.id);
@@ -41,11 +41,13 @@ test("ultrafast asks for the ultrafast tier only where offered and falls back to
   assert.deepEqual(unverified.delegateTask?.target.options, { serviceTier: "ultrafast" });
 });
 
-test("fast mode without capabilities uses Codex and Opus defaults only", () => {
+test("fast mode without capabilities uses Codex and the Claude models that offer it", () => {
   const cases: [Candidate, Record<string, OptionValue> | undefined][] = [
     [{ driver: "codex", model: "gpt-6.2-sol" }, { serviceTier: "priority" }],
     [{ provider: "codex", model: "gpt-6.2-astra" }, { serviceTier: "priority" }],
     [{ provider: "claude-work", driver: "claudeAgent", model: "claude-opus-5-5" }, { fastMode: true }],
+    [{ driver: "claudeAgent", model: "claude-fable-5-2" }, { fastMode: true }],
+    [{ driver: "claudeAgent", model: "claude-opus-5-6" }, undefined],
     [{ driver: "claudeAgent", model: "claude-sonnet-5-5" }, undefined],
     [{ driver: "claudeAgent", model: "claude-haiku-5-5" }, undefined],
     [{ driver: "unknown", model: "m" }, undefined],
@@ -85,6 +87,8 @@ test("fast mode resolves candidate, role, and model values in order, including f
 test("fast off sends fastMode false to Claude models with the toggle, so a child does not inherit a fast parent", () => {
   const cases: [Candidate, Record<string, OptionValue> | undefined][] = [
     [{ driver: "claudeAgent", model: "claude-opus-5-5" }, { fastMode: false }],
+    [{ driver: "claudeAgent", model: "claude-fable-5-2" }, { fastMode: false }],
+    [{ driver: "claudeAgent", model: "claude-opus-5-6" }, undefined],
     [{ driver: "claudeAgent", model: "claude-sonnet-5-5" }, undefined],
     [{ driver: "codex", model: "gpt-6.2-sol" }, undefined],
   ];
@@ -96,7 +100,8 @@ test("fast off sends fastMode false to Claude models with the toggle, so a child
     }
   }
   const report = resolveAll(DEFAULT_CONFIG, liveCaps());
-  assert.deepEqual(report.roles.execute?.delegateTask?.target.options, { effort: "medium", fastMode: false });
+  assert.deepEqual(report.roles.design?.delegateTask?.target.options, { effort: "medium", fastMode: false });
+  assert.deepEqual(report.roles.execute?.delegateTask?.target.options, { effort: "medium" });
 });
 
 test("raw candidate options override fast mappings with and without capabilities", () => {

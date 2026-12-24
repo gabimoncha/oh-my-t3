@@ -28,7 +28,7 @@ test("a resolved role uses the first ok candidate and keeps later ok candidates 
     crossFamily: false,
     status: "resolved",
     delegateTask: {
-      target: { providerInstanceId: "claudeAgent", model: "claude-opus-5-5", options: { effort: "medium", fastMode: false } },
+      target: { providerInstanceId: "claudeAgent", model: "claude-opus-5-6", options: { effort: "medium" } },
       role: "implementation",
       interactionMode: "default",
       runtimeMode: "inherit",
@@ -40,7 +40,7 @@ test("a resolved role uses the first ok candidate and keeps later ok candidates 
         candidate: execute.chain[0],
         ok: true,
         notes: [],
-        target: { providerInstanceId: "claudeAgent", model: "claude-opus-5-5", options: { effort: "medium", fastMode: false } },
+        target: { providerInstanceId: "claudeAgent", model: "claude-opus-5-6", options: { effort: "medium" } },
       },
       {
         index: 1,
@@ -113,8 +113,8 @@ test("a candidate whose provider instance is not registered falls back to its dr
   assert.equal(resolution.status, "resolved");
   assert.deepEqual(resolution.delegateTask?.target, {
     providerInstanceId: "claude-main",
-    model: "claude-opus-5-5",
-    options: { effort: "medium", fastMode: false },
+    model: "claude-opus-5-6",
+    options: { effort: "medium" },
   });
   assert.deepEqual(resolution.fallbacks, [
     { providerInstanceId: "codex-main", model: "gpt-6.2-sol", options: { reasoningEffort: "high" } },
@@ -353,16 +353,16 @@ test("every default role resolves when its models are advertised", () => {
   const expected: Record<string, [string, string, Record<string, string | boolean>]> = {
     "explore": ["codex", "gpt-6.2-sol", {"reasoningEffort": "low", "serviceTier": "priority"}],
     "research": ["codex", "gpt-6.2-sol", {"reasoningEffort": "medium", "serviceTier": "priority"}],
-    "plan-review": ["codex", "gpt-6.2-astra", {"reasoningEffort": "high", "serviceTier": "priority"}],
-    "execute": ["claudeAgent", "claude-opus-5-5", {"effort": "medium", "fastMode": false}],
-    "reproduce": ["claudeAgent", "claude-opus-5-5", {"effort": "medium", "fastMode": false}],
+    "plan-review": ["codex", "gpt-6.3-astra", {"reasoningEffort": "high", "serviceTier": "priority"}],
+    "execute": ["claudeAgent", "claude-opus-5-6", {"effort": "medium"}],
+    "reproduce": ["claudeAgent", "claude-opus-5-6", {"effort": "medium"}],
     "review": ["codex", "gpt-6.2-sol", {"reasoningEffort": "xhigh", "serviceTier": "priority"}],
     "oracle": ["codex", "gpt-6.2-sol", {"reasoningEffort": "xhigh", "serviceTier": "priority"}],
     "qa": ["codex", "gpt-6.2-sol", {"reasoningEffort": "medium", "serviceTier": "priority"}],
     "judge": ["codex", "gpt-6.2-sol", {"reasoningEffort": "medium", "serviceTier": "priority"}],
-    "writing": ["claudeAgent", "claude-opus-5-5", {"effort": "medium", "fastMode": false}],
-    "design": ["claudeAgent", "claude-fable-5-2", {"effort": "medium"}],
-    "ui": ["claudeAgent", "claude-fable-5-2", {"effort": "medium"}],
+    "writing": ["claudeAgent", "claude-opus-5-6", {"effort": "medium"}],
+    "design": ["claudeAgent", "claude-fable-5-2", {"effort": "medium", "fastMode": false}],
+    "ui": ["claudeAgent", "claude-fable-5-2", {"effort": "medium", "fastMode": false}],
   };
   const report = resolveAll(DEFAULT_CONFIG, c);
   assert.equal(report.version, 1);
@@ -396,7 +396,7 @@ test("every default role is unverified with provider instance targets without ca
       { providerInstanceId: first.driver, model: first.model, options: {
         [optionId]: first.effort,
         ...(first.driver === "codex" ? { serviceTier: first.fast === "ultrafast" ? "ultrafast" : "priority" } : {}),
-        ...(first.model.startsWith("claude-opus") ? { fastMode: false } : {}),
+        ...(first.model === "claude-fable-5-2" ? { fastMode: false } : {}),
       } },
       name,
     );

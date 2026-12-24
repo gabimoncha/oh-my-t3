@@ -27,7 +27,7 @@ test("route prints an unverified RouteOutput and exits 0", async () => {
     },
     fallbacks: [
       { providerInstanceId: "codex", model: "gpt-6.2-sol", options: { reasoningEffort: "xhigh", serviceTier: "priority" } },
-      { providerInstanceId: "claudeAgent", model: "claude-opus-5-5", options: { effort: "high", fastMode: false } },
+      { providerInstanceId: "claudeAgent", model: "claude-opus-5-6", options: { effort: "high" } },
     ],
     notes: [],
   });
@@ -38,8 +38,8 @@ test("route --capabilities resolves against the provider instances", async () =>
   assert.equal(output.status, "resolved");
   assert.deepEqual(output.delegateTask?.target, {
     providerInstanceId: "claudeAgent",
-    model: "claude-opus-5-5",
-    options: { effort: "medium", fastMode: false },
+    model: "claude-opus-5-6",
+    options: { effort: "medium" },
   });
 });
 
@@ -73,8 +73,8 @@ test("route --against reorders a cross-family role and prints the note", async (
   const againstCodex = codex.output;
   assert.deepEqual(againstCodex.delegateTask?.target, {
     providerInstanceId: "claudeAgent",
-    model: "claude-opus-5-5",
-    options: { effort: "high", fastMode: false },
+    model: "claude-opus-5-6",
+    options: { effort: "high" },
   });
   assert.deepEqual(againstCodex.fallbacks, [
     { providerInstanceId: "codex", model: "gpt-6.2-sol", options: { reasoningEffort: "xhigh", serviceTier: "priority" } },
@@ -127,13 +127,13 @@ test("route --against maps a candidate that names only a provider through the co
         oracle: {
           chain: [
             { provider: "claude-max", model: "claude-opus-5-5", effort: "high" },
-            { provider: "codex-pro", model: "gpt-6.2-astra", effort: "high" },
+            { provider: "codex-pro", model: "gpt-6.3-astra", effort: "high" },
           ],
         },
         review: {
           chain: [
             { provider: "claude-max", model: "claude-opus-5-5", effort: "high" },
-            { provider: "codex", driver: "codex", model: "gpt-6.2-astra", effort: "high" },
+            { provider: "codex", driver: "codex", model: "gpt-6.3-astra", effort: "high" },
           ],
         },
       },
@@ -149,7 +149,7 @@ test("route --against maps a candidate that names only a provider through the co
   const forReview = review.output;
   assert.deepEqual(forReview.delegateTask?.target, {
     providerInstanceId: "codex",
-    model: "gpt-6.2-astra",
+    model: "gpt-6.3-astra",
     options: { reasoningEffort: "high", serviceTier: "priority" },
   });
   assert.deepEqual(forReview.fallbacks.map((f) => f.providerInstanceId), ["claude-max"]);
