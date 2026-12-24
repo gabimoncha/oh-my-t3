@@ -190,6 +190,54 @@ export function canRetryAtAnotherSpeed(reason: string, model: Model, next: Model
   return modelSpeed(model) !== modelSpeed(next);
 }
 
+// T3 knows that a usage limit ended the turn, but agent.try returns only the provider's words. A wrong match
+// is safe: the turn already failed and T3 stopped it, so the job only moves to another provider.
+const USAGE_LIMIT = /\b(?:usage|rate|session|weekly) limit|\bhit your\b[^.]*\blimit\b|\brate.?limited\b|\bquota\b|\b429\b/i;
+
+export function hitUsageLimit(reason: string): boolean {
+  return reason.startsWith("the agent's turn was cut short:") && !reason.endsWith("; its turn could not be stopped") && USAGE_LIMIT.test(reason);
+}
+
+// The targets still to try after `model` failed; none ends the walk. The models of a provider instance share its
+// account, so a usage limit drops them. Only the same model at another speed can have its own limit, so it stays,
+// after the other providers.
+export function targetsLeft<T extends Model>(reason: string, started: boolean, model: Model, rest: readonly T[]): readonly T[] {
+  if (!started) return rest;
+  if (hitUsageLimit(reason)) {
+    return [...rest.filter((target) => target.instanceId !== model.instanceId), ...rest.filter((target) => canRetryAtAnotherSpeed(reason, model, target))];
+  }
+  return canRetryAtAnotherSpeed(reason, model, rest[0]) ? rest : [];
+}
+
+const SETTLE_TIMEOUT_MS = 30_000;
+
+// Settles finished agent threads, so that T3 closes their provider sessions at once instead of after 30 idle
+// minutes. A thread that T3 does not settle only stays loaded, so a failure is part of the text, not an error.
+export async function settleThreads(threads: readonly string[], cwd: string, t3 = "t3"): Promise<string> {
+  const errors: string[] = [];
+  const left = [...new Set(threads)];
+  const total = left.length;
+  const worker = async () => {
+    for (let thread = left.shift(); thread !== undefined; thread = left.shift()) {
+      const id = thread;
+      await new Promise<void>((resolve) => {
+        execFile(t3, ["thread", "settle", id], { cwd, timeout: SETTLE_TIMEOUT_MS }, (error, _stdout, stderr) => {
+          if (error !== null) errors.push((stderr.trim() || error.message).split("\n")[0] ?? "");
+          resolve();
+        });
+      });
+    }
+  };
+  await Promise.all(Array.from({ length: 4 }, worker));
+  const settled = `Settled ${total - errors.length} of ${plural(total, "agent thread")}.`;
+  return errors.length === 0 ? settled : `${settled} First error: ${errors[0]}`;
+}
+
+const SETTLE = "Close the finished agents";
+
+const settle = (name: string, threads: readonly string[], cwd: string) =>
+  threads.length === 0 ? Effect.void : step.try(name, { returns: Schema.String }, Effect.promise(() => settleThreads(threads, cwd)));
+
 // Codex can refuse the ultrafast tier after T3 creates the thread. Each try starts a separate thread
 // and gets a fresh worktree when requested.
 const runRouted = <A, I>(
@@ -199,7 +247,9 @@ const runRouted = <A, I>(
 ) =>
   Effect.gen(function* () {
     let reason = "no target";
-    for (const [index, model] of routed.targets.entries()) {
+    let left: readonly (Model & { index: number })[] = routed.targets.map((target, index) => ({ ...target, index }));
+    for (let target = left[0]; target !== undefined; target = left[0]) {
+      const { index, ...model } = target;
       const mode = options.interactionMode ?? modeOf(routed.interactionMode);
       const attempt = yield* agent.try(index === 0 ? name : `${name}, fallback model ${index}`, {
         project: options.project,
@@ -213,7 +263,12 @@ const runRouted = <A, I>(
       });
       if (attempt.outcome === "done") return { ...attempt, model };
       reason = attempt.reason;
-      if (attempt.thread !== undefined && !canRetryAtAnotherSpeed(reason, model, routed.targets[index + 1])) break;
+      if (attempt.thread !== undefined && hitUsageLimit(reason)) {
+        // T3 can resume a limited thread by itself after the reset, next to the agent that replaced it. It
+        // does not resume a settled thread.
+        yield* settle(`Close the agent that hit a usage limit: ${name}, model ${index}`, [attempt.thread.threadId], options.project);
+      }
+      left = targetsLeft(reason, attempt.thread !== undefined, model, left.slice(1));
     }
     return { outcome: "failed" as const, reason };
   });
@@ -415,7 +470,7 @@ const ulwOnEnd = (input: typeof UlwInput.Type, end: { id: string; outcome: strin
 
 const ulw = workflow(
   "omt-ulw",
-  { version: 6, payload: UlwInput, returns: UlwResult, onEnd: ulwOnEnd },
+  { version: 7, payload: UlwInput, returns: UlwResult, onEnd: ulwOnEnd },
   Effect.fn(function* (input, run) {
     yield* title(`Review and QA of ${input.plan}, round ${input.round}`);
     yield* label("ulw", input.project, input.thread);
@@ -423,6 +478,7 @@ const ulw = workflow(
     let head = input.head;
     let review: typeof Reviewed.Type | null = null;
     let fixer: { threadId: string } | undefined;
+    const agents: string[] = [];
     const fixes: string[] = [];
     const routeQa = (round: number, checks: readonly string[]) =>
       step.try(
@@ -470,6 +526,7 @@ const ulw = workflow(
       if (reviewed.outcome === "failed") return yield* stop(`the ${input.review} agent failed: ${reviewed.reason}`);
       review = reviewed.value;
       fixer = reviewed.thread;
+      agents.push(reviewed.thread.threadId);
       head = review.head;
       fixes.push(...review.fixes);
     }
@@ -492,6 +549,7 @@ const ulw = workflow(
           }),
         );
         if (tested.outcome === "failed") return yield* stop(`the qa agent failed: ${tested.reason}`);
+        agents.push(tested.thread.threadId);
         qa = tested.value;
         qaRuns = round;
         qaHistory.push({ run: round, head, qa });
@@ -526,6 +584,7 @@ const ulw = workflow(
         }
         if (fixed.outcome === "failed") return yield* stop(`the fix of the failed checks failed: ${fixed.reason}`);
         fixer = fixed.thread;
+        agents.push(fixed.thread.threadId);
         head = fixed.value.head;
         fixes.push(...fixed.value.fixes);
       }
@@ -533,6 +592,7 @@ const ulw = workflow(
 
     const outcome = review?.verdict === "BLOCK" ? "blocked" : qa?.verdict === "VERIFIED" ? "verified" : "checks-failed";
     const result: typeof UlwResult.Type = { outcome, head, review, fixes, qa, qaRuns, qaHistory };
+    yield* settle(SETTLE, agents, input.project);
     // A failed wake stays in the run's journal; the run still returns its result.
     yield* step.try(
       WAKE,
@@ -607,7 +667,7 @@ const reviewOnEnd = (input: typeof ReviewInput.Type, end: { id: string; outcome:
 
 const codeReview = workflow(
   "omt-code-review",
-  { version: 6, payload: ReviewInput, returns: ReviewResult, onEnd: reviewOnEnd },
+  { version: 7, payload: ReviewInput, returns: ReviewResult, onEnd: reviewOnEnd },
   Effect.fn(function* (input, run) {
     yield* title(`Code review of ${input.slug}, round ${input.round}`);
     yield* label("code-review", input.project, input.thread, input.pr ?? "");
@@ -638,9 +698,11 @@ const codeReview = workflow(
           timeout: "2 hours",
         });
         if (reviewed.outcome === "failed") return yield* stop(`the reviewer of ${group.unit} failed: ${reviewed.reason}`);
-        return { unit: group.unit, report: reviewed.value };
+        return { unit: group.unit, report: reviewed.value, thread: reviewed.thread.threadId };
       });
-    const groups = yield* Effect.all(input.groups.map(reviewGroup), { concurrency: 4 });
+    const reviews = yield* Effect.all(input.groups.map(reviewGroup), { concurrency: 4 });
+    const groups = reviews.map(({ unit, report }) => ({ unit, report }));
+    const agents = reviews.map(({ thread }) => thread);
 
     let oracle: typeof Oracle.Type | null = null;
     if (input.oracle !== null) {
@@ -678,6 +740,7 @@ const codeReview = workflow(
       });
       if (checked.outcome === "failed") return yield* stop(`the oracle failed: ${checked.reason}`);
       oracle = checked.value;
+      agents.push(checked.thread.threadId);
     }
 
     const final = oracle?.findings ?? groups.flatMap((group) => group.report.findings);
@@ -688,6 +751,7 @@ const codeReview = workflow(
       { returns: Schema.String },
       Effect.succeed(reviewReport(`Code review of ${input.slug}, round ${input.round}`, final, oracle?.refuted.length ?? 0)),
     );
+    yield* settle(SETTLE, agents, input.project);
     // A failed wake stays in the run's journal; the run still returns its result.
     yield* step.try(
       WAKE,
@@ -802,7 +866,7 @@ const trackerText = (text: string) =>
 
 const reproduce = workflow(
   "omt-reproduce",
-  { version: 2, payload: Work, returns: ReproResult },
+  { version: 3, payload: Work, returns: ReproResult },
   Effect.fn(function* (work, run) {
     if ((work.issue === undefined) === (work.goal === undefined)) return yield* stop("give exactly one of issue and goal");
     const told = yield* readWork(work);
@@ -848,6 +912,8 @@ const reproduce = workflow(
       key: told.key,
       title: told.title,
     };
+    // omt-fix continues the thread of a reproduced bug.
+    if (!repro.reproduced) yield* settle(SETTLE, [found.thread.threadId], work.project);
     yield* step.try(
       WAKE,
       { returns: Schema.String },
@@ -911,7 +977,7 @@ export function changedLines(shortstat: string): number {
 
 const fix = workflow(
   "omt-fix",
-  { version: 4, payload: FixInput, returns: FixResult, concurrency: 2 },
+  { version: 5, payload: FixInput, returns: FixResult, concurrency: 2 },
   Effect.fn(function* (work, run) {
     if ((work.issue === undefined) === (work.goal === undefined)) return yield* stop("give exactly one of issue and goal");
     if (work.repro !== undefined && !work.repro.reproduced) return yield* stop("the bug was not reproduced");
@@ -950,6 +1016,7 @@ const fix = workflow(
     // The worker: the reproduce agent's thread when there is one, else a routed execute agent.
     let driver = work.repro?.driver ?? "";
     let made: typeof Fix.Type;
+    let worker = "";
     if (work.repro !== undefined) {
       const continued = yield* agent.try("Fix the bug", {
         thread: { threadId: work.repro.thread },
@@ -959,6 +1026,7 @@ const fix = workflow(
       });
       if (continued.outcome === "failed") return yield* handBack(`the fix agent failed: ${continued.reason}`, work.repro.head);
       made = continued.value;
+      worker = continued.thread.threadId;
     } else {
       const routed = yield* step.try(
         "Pick the fix model",
@@ -974,6 +1042,7 @@ const fix = workflow(
       });
       if (done.outcome === "failed") return yield* handBack(`the fix agent failed: ${done.reason}`, "");
       made = done.value;
+      worker = done.thread.threadId;
       driver = done.model.instanceId;
       yield* step("Name the branch", { returns: Schema.String }, exec("git", ["switch", "-c", branch], made.worktree).pipe(Effect.as(branch)));
     }
@@ -1085,6 +1154,8 @@ const fix = workflow(
     if (work.issue !== undefined) {
       yield* step.try("Link the PR on the issue", { returns: Schema.Void }, issues.comment({ project: work.project, url: work.issue }, `omt opened a draft PR for this issue: ${pr}`));
     }
+    // A hand-back leaves the worker open, because a person goes on from its worktree.
+    yield* settle(SETTLE, [worker], work.project);
     yield* step.try(WAKE, { returns: Schema.String }, wake(thread, `omt-fix run ${run.id} for ${told.key} opened the draft PR ${pr} at ${result.head}.`, work.project, run.id));
     return { outcome: "opened" as const, reason: made.reason, branch, head: result.head, pr, worktree: dir };
   }),
@@ -1342,7 +1413,7 @@ const triageKey = (payload: typeof TriageInput.Type | HookRequest): string | und
 const triage = workflow(
   "omt-triage",
   {
-    version: 5,
+    version: 6,
     payload: Schema.Union([WebhookRequest, TriageInput]),
     returns: TriageResult,
     triggers: [webhook("github-issues"), webhook("linear")],
@@ -1422,6 +1493,7 @@ const triage = workflow(
     });
     if (triaged.outcome === "failed") return yield* stop(`the triage agent failed: ${triaged.reason}`);
     const found = triaged.value;
+    yield* settle(SETTLE, [triaged.thread.threadId], work.project);
     const actionable = found.clear && found.tier === "LIGHT" && found.duplicateOf === "";
     const plan = !actionable
       ? "A person picks this up next."
@@ -2106,6 +2178,7 @@ const climbOnEnd = (input: ClimbInput, end: { id: string; outcome: string; reaso
 
 const finish = (
   input: ClimbInput,
+  changer: { threadId: string } | undefined,
   id: string,
   outcome: "met" | "plateau" | "limit",
   round: number,
@@ -2117,6 +2190,7 @@ const finish = (
   declined: readonly string[],
 ) =>
   Effect.gen(function* () {
+    yield* settle(SETTLE, changer === undefined ? [] : [changer.threadId], input.project);
     // A failed wake stays in the run's journal; the run still returns its result.
     yield* step.try(
       WAKE,
@@ -2140,7 +2214,7 @@ const finish = (
 
 workflow(
   "omt-climb",
-  { version: 4, payload: ClimbInput, returns: ClimbResult, onEnd: climbOnEnd, asks: { climb: "Go on with the climb?" } },
+  { version: 5, payload: ClimbInput, returns: ClimbResult, onEnd: climbOnEnd, asks: { climb: "Go on with the climb?" } },
   Effect.fn(function* (input, run) {
     yield* title(`Climb ${input.slug}`);
     yield* label("climb", input.project, input.thread);
@@ -2201,6 +2275,7 @@ workflow(
       }
 
       // Judges, one tier at a time.
+      const judges: string[] = [];
       const scoreJudge = (judge: typeof ClimbJudgeInput.Type) =>
         Effect.gen(function* () {
           if (judge.command !== "") {
@@ -2229,6 +2304,7 @@ workflow(
               timeout: "1 hour",
             });
             if (judged.outcome === "failed") return yield* stop(`the judge ${judge.name} failed in round ${round}: ${judged.reason}`);
+            judges.push(judged.thread.threadId);
             const read =
               judged.value.verdict === "SCORED"
                 ? readScores(blinded.labels, categories, judged.value)
@@ -2265,8 +2341,9 @@ workflow(
         }
         next = nextAction(state(round));
       }
+      yield* settle(`Close the judges of round ${round}`, judges, input.project);
 
-      if (next.action === "met") return yield* finish(input, run.id, "met", round, next.reason, at.head, climbTable(state(round)), scores, changes, declined);
+      if (next.action === "met") return yield* finish(input, changer, run.id, "met", round, next.reason, at.head, climbTable(state(round)), scores, changes, declined);
       if (next.action === "plateau" || next.action === "limit") {
         const ended = next.action === "plateau" ? "The score did not improve enough" : `The climb reached its limit of ${plural(maxRounds, "round")}`;
         const table = climbTable(state(round));
@@ -2290,12 +2367,12 @@ workflow(
           timeout: "2 days",
         });
         if (Option.isNone(answer)) {
-          return yield* finish(input, run.id, next.action, round, next.reason, at.head, table, scores, changes, declined);
+          return yield* finish(input, changer, run.id, next.action, round, next.reason, at.head, table, scores, changes, declined);
         }
         const why = (answer.value.reason ?? "").trim();
         if (answer.value.choice === "stop") {
           const reason = why === "" ? next.reason : `${next.reason}; the owner stopped the climb: ${why}`;
-          return yield* finish(input, run.id, next.action, round, reason, at.head, table, scores, changes, declined);
+          return yield* finish(input, changer, run.id, next.action, round, reason, at.head, table, scores, changes, declined);
         }
         since = round;
         maxRounds = Math.max(maxRounds, round + EXTRA_ROUNDS);
