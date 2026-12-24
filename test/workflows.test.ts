@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash, createHmac } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "bun:test";
 import { PACKAGE_ROOT } from "./helpers.ts";
@@ -15,6 +16,7 @@ const SHIPPED: Record<string, string> = {
   "omt-ulw@4 omt-code-review@4 omt-climb@3": "d3f676faf54f325fc18645a4d0d826114531cdb707505915bbb0b9860fd2f9bd",
   "omt-ulw@5 omt-code-review@5 omt-climb@4": "f387f2e2575cea8b4d0ab6180f5f5999418396b08416b021005aa295938cc5b5",
   "omt-ulw@6 omt-code-review@6 omt-reproduce@2 omt-fix@4 omt-triage@5 omt-pr-review@5 omt-climb@4": "1a7f9672479841552c5efd2a2ea9d0cad5e588d16868241a3599ef576a295a3f",
+  "omt-ulw@7 omt-code-review@7 omt-reproduce@3 omt-fix@5 omt-triage@6 omt-pr-review@5 omt-climb@5": "6a55aa0b923a3d0a686aa256327118c1ff6036d0c44d37129e417b35f8e2dee2",
 };
 
 test("workflows/omt.ts raises a workflow version whenever its text changes", () => {
@@ -199,6 +201,59 @@ test("a cut-short agent can retry at another speed after its turn stops", () => 
   assert.equal(rules.canRetryAtAnotherSpeed(`${failed}; its turn could not be stopped`, ultrafast, priority), false);
   assert.equal(rules.canRetryAtAnotherSpeed("the agent's turn was stopped: interrupted", ultrafast, priority), false);
   assert.equal(rules.canRetryAtAnotherSpeed("the agent did not return a result", ultrafast, priority), false);
+});
+
+const cutShort = (message: string) => `the agent's turn was cut short: failed: ${message}`;
+
+test("hitUsageLimit reads the wordings of each provider, and only for a turn that T3 stopped", () => {
+  for (const message of [
+    "You've hit your usage limit.",
+    "You\u2019ve hit your weekly limit \u00b7 resets 9pm (Europe/Paris)",
+    "Claude API rate limit reached. Try again later.",
+    "exceeded retry limit, last status: 429 Too Many Requests",
+    "You have reached your Antigravity quota for this period.",
+  ]) {
+    assert.equal(rules.hitUsageLimit(cutShort(message)), true, message);
+  }
+  for (const message of ["Provider request failed with HTTP 500", "Claude could not authenticate.", "Selected model is at capacity. Please try a different model."]) {
+    assert.equal(rules.hitUsageLimit(cutShort(message)), false, message);
+  }
+  assert.equal(rules.hitUsageLimit(`${cutShort("You've hit your usage limit.")}; its turn could not be stopped`), false);
+  assert.equal(rules.hitUsageLimit("the agent's turn was stopped: interrupted at the rate limit"), false);
+});
+
+test("nextTarget moves to another provider after a usage limit, and keeps the other rules", () => {
+  const target = (instanceId: string, model: string, tier = "priority") => ({ instanceId, model, options: [{ id: "serviceTier", value: tier }] });
+  const ultrafast = target("codex", "sol", "ultrafast");
+  const priority = target("codex", "sol");
+  const opus = target("claudeAgent", "opus");
+  const chain = [ultrafast, priority, opus, target("codex", "astra")];
+  const limit = cutShort("You've hit your usage limit.");
+  const none = new Set<string>();
+  const codex = new Set(["codex"]);
+  assert.equal(rules.nextTarget(limit, true, chain, 0, codex), 2, "skips the same account's other speed");
+  assert.equal(rules.nextTarget(limit, true, chain, 2, new Set(["codex", "claudeAgent"])), undefined, "stops when every account is limited");
+  assert.equal(rules.nextTarget("the agent could not be started: x", false, chain, 2, codex), undefined, "never returns to a limited account");
+  assert.equal(rules.nextTarget(limit, true, [ultrafast, priority], 0, codex), 1, "with one provider, still tries the other speed");
+  assert.equal(rules.nextTarget(limit, true, [priority, target("codex", "astra")], 0, codex), undefined);
+  assert.equal(rules.nextTarget("the agent could not be started: x", false, chain, 0, none), 1);
+  assert.equal(rules.nextTarget(cutShort("ultrafast is unavailable"), true, chain, 0, none), 1);
+  assert.equal(rules.nextTarget(cutShort("Provider request failed with HTTP 500"), true, chain, 1, none), undefined);
+  assert.equal(rules.nextTarget("the agent's turn was stopped: interrupted", true, chain, 0, none), undefined);
+});
+
+test("settleThreads settles each thread once, and reports a failure without throwing", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "omt-settle-"));
+  try {
+    const t3 = join(dir, "t3");
+    writeFileSync(t3, `#!/bin/sh\necho "$*" >> "${join(dir, "calls")}"\n[ "$3" = bad ] && { echo "Thread bad is running." >&2; exit 1; }\nexit 0\n`, { mode: 0o755 });
+    assert.equal(await rules.settleThreads(["a", "b", "a"], dir, t3), "Settled 2 of 2 agent threads.");
+    assert.deepEqual(readFileSync(join(dir, "calls"), "utf8").trim().split("\n").sort(), ["thread settle a", "thread settle b"]);
+    assert.equal(await rules.settleThreads(["a", "bad"], dir, t3), "Settled 1 of 2 agent threads. First error: Thread bad is running.");
+    assert.match(await rules.settleThreads(["a"], dir, join(dir, "missing")), /^Settled 0 of 1 agent thread\. First error: .*ENOENT/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("capMessage keeps a thread message under the T3 size limit and points to the full result", () => {
