@@ -9,6 +9,10 @@ import { OmtError } from "../util/errors.ts";
 import { errorCode, readFileIfExists, realOrSelf } from "../util/fs.ts";
 
 export const SHIM_SIGNATURE = "# oh-my-t3code project shim";
+// A later release writes these names. Accepting them now lets an older omt that still runs in a
+// project, such as a pinned runner or a dev dependency, manage what a newer omt wrote.
+const NEXT_SHIM_SIGNATURE = "# oh-my-t3 project shim";
+const EXCLUDE_NAMES: readonly string[] = ["oh-my-t3code", "oh-my-t3"];
 export const INSTALL_URL = `${REPOSITORY_URL}#install`;
 export const INSTALL_CHANNELS: readonly string[] = [
   `npm i -g ${PACKAGE_NAME}`,
@@ -20,12 +24,12 @@ export const OMT_GITIGNORE_LINES: readonly string[] = ["ledger.jsonl", "evidence
 export const BACKUPS_GITIGNORE = "*\n";
 
 // The markers carry the project root, because worktrees of one repository share one exclude file.
-export function excludeBegin(root: string): string {
-  return `# >>> oh-my-t3code project install: ${root} >>>`;
+export function excludeBegin(root: string, name = "oh-my-t3code"): string {
+  return `# >>> ${name} project install: ${root} >>>`;
 }
 
-export function excludeEnd(root: string): string {
-  return `# <<< oh-my-t3code project install: ${root} <<<`;
+export function excludeEnd(root: string, name = "oh-my-t3code"): string {
+  return `# <<< ${name} project install: ${root} <<<`;
 }
 
 export type Runner = "npx" | "pnpm" | "bunx";
@@ -199,7 +203,8 @@ export async function shimToWrite(before: string | undefined, after: string): Pr
 }
 
 export function isManagedShim(text: string | undefined): boolean {
-  return text !== undefined && text.split("\n")[1] === SHIM_SIGNATURE;
+  const signature = text?.split("\n")[1];
+  return signature === SHIM_SIGNATURE || signature === NEXT_SHIM_SIGNATURE;
 }
 
 export interface ShimPaths {
@@ -301,11 +306,10 @@ export const SCRATCH_NAME = /^\.omt-(?:tmp|old)-[0-9a-f]+$/;
 // The block of one root runs from its BEGIN marker to the next END marker of the same root. A BEGIN
 // marker without an END marker is no block, so no edit ever runs to the end of the file.
 function blockRange(lines: string[], root: string): [number, number] | undefined {
-  const begin = excludeBegin(root);
-  const end = excludeEnd(root);
   for (let index = 1; index < lines.length; index += 1) {
-    if (lines[index] !== end) continue;
-    const start = lines.lastIndexOf(begin, index - 1);
+    const name = EXCLUDE_NAMES.find((candidate) => lines[index] === excludeEnd(root, candidate));
+    if (name === undefined) continue;
+    const start = lines.lastIndexOf(excludeBegin(root, name), index - 1);
     if (start !== -1) return [start, index];
   }
   return undefined;
@@ -319,10 +323,11 @@ export function excludeBlockLines(text: string | undefined, root: string): strin
 
 // The roots of every complete block in the file.
 export function excludeBlockRoots(text: string | undefined): string[] {
-  const prefix = "# >>> oh-my-t3code project install: ";
+  const prefixes = EXCLUDE_NAMES.map((name) => `# >>> ${name} project install: `);
   const roots = new Set<string>();
   for (const line of splitLines(text ?? "")) {
-    if (!line.startsWith(prefix) || !line.endsWith(" >>>")) continue;
+    const prefix = prefixes.find((candidate) => line.startsWith(candidate));
+    if (prefix === undefined || !line.endsWith(" >>>")) continue;
     const root = line.slice(prefix.length, -" >>>".length);
     if (excludeBlockLines(text, root) !== undefined) roots.add(root);
   }
@@ -343,7 +348,8 @@ function removeBlocks(lines: string[], roots: string[]): { removed: boolean; rem
 }
 
 // Replaces the root's block in place, or the block of a stale root (an old path of the same
-// project), or appends a new block. Other blocks of the stale roots go. Every other line stays.
+// project), or appends a new block. Other blocks of the root and the stale roots go, such as a block
+// under the other marker name. Every other line stays.
 export function withExcludeBlock(text: string | undefined, root: string, entries: string[], stale: string[] = []): string {
   const current = text ?? "";
   const block = [excludeBegin(root), ...entries, excludeEnd(root)];
@@ -354,9 +360,12 @@ export function withExcludeBlock(text: string | undefined, root: string, entries
     const prefix = current === "" || current.endsWith("\n") ? current : `${current}\n`;
     return `${prefix}${block.join("\n")}\n`;
   }
-  lines.splice(range[0], range[1] - range[0] + 1, ...block);
-  removeBlocks(lines, stale.filter((other) => other !== root));
-  return `${lines.join("\n")}${current.endsWith("\n") ? "\n" : ""}`;
+  // Each side is cleaned on its own, so no block pairs a BEGIN before the new block with an END after it.
+  const before = lines.slice(0, range[0]);
+  const after = lines.slice(range[1] + 1);
+  removeBlocks(before, [root, ...stale]);
+  removeBlocks(after, [root, ...stale]);
+  return `${[...before, ...block, ...after].join("\n")}${current.endsWith("\n") ? "\n" : ""}`;
 }
 
 // Removes the blocks of the given roots. When the last block of the file goes and the install added
